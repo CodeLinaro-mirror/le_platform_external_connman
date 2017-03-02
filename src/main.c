@@ -74,6 +74,7 @@ static struct {
 	char **tethering_technologies;
 	bool persistent_tethering_mode;
 	bool enable_6to4;
+	char **tethering_interface_blacklist;
 } connman_settings  = {
 	.bg_scan = true,
 	.pref_timeservers = NULL,
@@ -88,6 +89,7 @@ static struct {
 	.tethering_technologies = NULL,
 	.persistent_tethering_mode = false,
 	.enable_6to4 = false,
+	.tethering_interface_blacklist = NULL,
 };
 
 #define CONF_BG_SCAN                    "BackgroundScanning"
@@ -103,6 +105,7 @@ static struct {
 #define CONF_TETHERING_TECHNOLOGIES      "TetheringTechnologies"
 #define CONF_PERSISTENT_TETHERING_MODE  "PersistentTetheringMode"
 #define CONF_ENABLE_6TO4                "Enable6to4"
+#define CONF_BLACKLIST_TETHERING_INTERFACE  "TetheringInterfaceBlacklist"
 
 static const char *supported_options[] = {
 	CONF_BG_SCAN,
@@ -118,6 +121,7 @@ static const char *supported_options[] = {
 	CONF_TETHERING_TECHNOLOGIES,
 	CONF_PERSISTENT_TETHERING_MODE,
 	CONF_ENABLE_6TO4,
+	CONF_BLACKLIST_TETHERING_INTERFACE,
 	NULL
 };
 
@@ -240,6 +244,7 @@ static void parse_config(GKeyFile *config)
 	char **interfaces;
 	char **str_list;
 	char **tethering;
+	char **tetheringblacklist;
 	gsize len;
 	int timeout;
 
@@ -363,6 +368,14 @@ static void parse_config(GKeyFile *config)
 					CONF_ENABLE_6TO4, &error);
 	if (!error)
 		connman_settings.enable_6to4 = boolean;
+
+	g_clear_error(&error);
+
+	tetheringblacklist = __connman_config_get_string_list(config, "General",
+							CONF_BLACKLIST_TETHERING_INTERFACE, &len, &error);
+
+	if (!error)
+		connman_settings.tethering_interface_blacklist = tetheringblacklist;
 
 	g_clear_error(&error);
 }
@@ -558,6 +571,9 @@ char **connman_setting_get_string_list(const char *key)
 
 	if (g_str_equal(key, CONF_TETHERING_TECHNOLOGIES))
 		return connman_settings.tethering_technologies;
+
+	if (g_str_equal(key, CONF_BLACKLIST_TETHERING_INTERFACE))
+		return connman_settings.tethering_interface_blacklist;
 
 	return NULL;
 }
@@ -761,6 +777,7 @@ int main(int argc, char *argv[])
 	g_strfreev(connman_settings.fallback_nameservers);
 	g_strfreev(connman_settings.blacklisted_interfaces);
 	g_strfreev(connman_settings.tethering_technologies);
+	g_strfreev(connman_settings.tethering_interface_blacklist);
 
 	g_free(option_debug);
 	g_free(option_wifi);

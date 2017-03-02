@@ -165,6 +165,26 @@ static struct connman_network_driver eth_network_driver = {
 	.disconnect	= eth_network_disconnect,
 };
 
+static bool connman_interface_isfiltered_for_tethering(const char *ifname)
+{
+	char **blacklisted_interfaces;
+	char **pattern;
+
+	blacklisted_interfaces =
+		connman_setting_get_string_list("TetheringInterfaceBlacklist");
+	if (!blacklisted_interfaces)
+		return false;
+
+	for (pattern = blacklisted_interfaces; *pattern; pattern++) {
+		if (0 == g_strcmp0(ifname, *pattern)) {
+			DBG("ignoring device %s (blacklist) for tethering", ifname);
+			return true;
+		}
+	}
+
+	return false;
+}
+
 static void add_network(struct connman_device *device,
 			struct ethernet_data *ethernet)
 {
@@ -190,7 +210,7 @@ static void add_network(struct connman_device *device,
 		return;
 	}
 
-	if (!eth_tethering) {
+	if (!eth_tethering || connman_interface_isfiltered_for_tethering(ifname)) {
 		char group[16] = "cable";
 		int vid, dsaport;
 
@@ -359,6 +379,7 @@ static void eth_tech_enable_tethering(struct connman_technology *technology,
 {
 	GList *list;
 	struct ethernet_data *ethernet;
+	const char* ifname;
 
 	for (list = eth_interface_list; list; list = list->next) {
 		int index = GPOINTER_TO_INT(list->data);
@@ -366,6 +387,13 @@ static void eth_tech_enable_tethering(struct connman_technology *technology,
 			connman_device_find_by_index(index);
 
 		if (device) {
+			ifname = connman_device_get_string(device, "Interface");
+			if (connman_interface_isfiltered_for_tethering(ifname))
+			{
+				DBG("device->name is %s is ignored in tethering", ifname);
+				continue;
+			}
+			DBG("device->name is %s to be tethered", ifname);
 			ethernet = connman_device_get_data(device);
 			if (ethernet)
 				remove_network(device, ethernet);

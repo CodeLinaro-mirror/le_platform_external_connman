@@ -4689,6 +4689,33 @@ void connman_service_unref_debug(struct connman_service *service,
 	g_hash_table_remove(service_hash, service->identifier);
 }
 
+/*
+ * NAD priority policy
+ * TBD, by celluar name to choose the best NAD service
+ */
+static gint cellular_service_compare(gconstpointer a, gconstpointer b)
+{
+	struct connman_service *service_a = (void *) a;
+	struct connman_service *service_b = (void *) b;
+	char** preferredcellular;
+	char** pattern;
+
+	preferredcellular = connman_setting_get_string_list("PreferredCellular");
+	if (!preferredcellular)
+		return 0;
+
+	for (pattern = preferredcellular; *pattern; pattern++) {
+		if (g_str_match_string(*pattern, service_a->name, 0)) {
+			return -1;
+		}
+		if (g_str_match_string(*pattern, service_b->name, 0)) {
+			return 1;
+		}
+	}
+
+	return 0;
+}
+
 static gint service_compare(gconstpointer a, gconstpointer b)
 {
 	struct connman_service *service_a = (void *) a;
@@ -4768,6 +4795,14 @@ static gint service_compare(gconstpointer a, gconstpointer b)
 			return -1;
 		if (service_b->type == CONNMAN_SERVICE_TYPE_GADGET)
 			return 1;
+	}
+
+	if (service_a->type == CONNMAN_SERVICE_TYPE_CELLULAR
+			&& service_b->type == CONNMAN_SERVICE_TYPE_CELLULAR)
+	{
+		int ret = cellular_service_compare(service_a, service_b);
+		if (0 != ret)
+			return ret;
 	}
 
 	strength = (gint) service_b->strength - (gint) service_a->strength;
@@ -5210,6 +5245,24 @@ static void downgrade_connected_services(void)
 	}
 }
 
+/*
+ * check if cellular need preferred
+ */
+static inline gint is_cellular_need_preferred(gconstpointer default_service,
+		gconstpointer new_service)
+{
+	struct connman_service *service_a = (void *) default_service;
+	struct connman_service *service_b = (void *) new_service;
+
+	if (service_a->type == CONNMAN_SERVICE_TYPE_CELLULAR
+			&& service_b->type == CONNMAN_SERVICE_TYPE_CELLULAR)
+	{
+		if (1 == cellular_service_compare(service_a, service_b))
+			return 1;
+	}
+	return 0;
+}
+
 static int service_update_preferred_order(struct connman_service *default_service,
 		struct connman_service *new_service,
 		enum connman_service_state new_state)
@@ -5225,7 +5278,8 @@ static int service_update_preferred_order(struct connman_service *default_servic
 	if (tech_array) {
 
 		for (i = 0; tech_array[i] != 0; i += 1) {
-			if (default_service->type == tech_array[i])
+			if (default_service->type == tech_array[i]
+				&& (!is_cellular_need_preferred(default_service, new_service)))
 				return -EALREADY;
 
 			if (new_service->type == tech_array[i]) {

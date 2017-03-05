@@ -6861,6 +6861,7 @@ struct connman_service * __connman_service_create_from_network(struct connman_ne
 
 			case CONNMAN_SERVICE_TYPE_GADGET:
 			case CONNMAN_SERVICE_TYPE_ETHERNET:
+			case CONNMAN_SERVICE_TYPE_CELLULAR:
 				if (service->autoconnect) {
 					__connman_service_connect(service,
 						CONNMAN_SERVICE_CONNECT_REASON_AUTO);
@@ -6872,7 +6873,6 @@ struct connman_service * __connman_service_create_from_network(struct connman_ne
 			case CONNMAN_SERVICE_TYPE_GPS:
 			case CONNMAN_SERVICE_TYPE_VPN:
 			case CONNMAN_SERVICE_TYPE_WIFI:
-			case CONNMAN_SERVICE_TYPE_CELLULAR:
 				__connman_service_auto_connect(CONNMAN_SERVICE_CONNECT_REASON_AUTO);
 				break;
 			}

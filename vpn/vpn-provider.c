@@ -2053,7 +2053,12 @@ int __vpn_provider_create_from_config(GHashTable *settings,
 		goto fail;
 	}
 
-	ident = __vpn_provider_create_identifier(host, domain);
+	int offset = 0;
+	if (g_str_has_prefix(name, "vpn_"))
+		offset = strlen("vpn_");
+	char* vpnhost = g_strdup_printf("%s_%s", name + offset, host);
+	ident = __vpn_provider_create_identifier(vpnhost, domain);
+	g_free(vpnhost);
 	DBG("ident %s", ident);
 
 	provider = __vpn_provider_lookup(ident);

@@ -1764,6 +1764,19 @@ int __connman_ipconfig_ipv6_set_privacy(struct connman_ipconfig *ipconfig,
 	return 0;
 }
 
+void __connman_ipconfig_append_ipv4addr(struct connman_ipconfig *ipconfig,
+							DBusMessageIter *iter)
+{
+	if (!ipconfig->address)
+		return;
+
+	if (ipconfig->address->local) {
+		connman_dbus_dict_append_basic(iter, "Address",
+				DBUS_TYPE_STRING, &ipconfig->address->local);
+		DBG("connman service get addr %s", ipconfig->address->local);
+	}
+}
+
 void __connman_ipconfig_append_ipv4(struct connman_ipconfig *ipconfig,
 							DBusMessageIter *iter)
 {

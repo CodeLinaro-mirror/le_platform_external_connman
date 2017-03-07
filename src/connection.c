@@ -41,6 +41,9 @@ struct gateway_config {
 	char *vpn_ip;
 	int vpn_phy_index;
 	char *vpn_phy_ip;
+
+	/* extra data to fix multi-interface problem */
+	uint32_t extra_route_table_id;
 };
 
 struct gateway_data {
@@ -51,6 +54,10 @@ struct gateway_data {
 	struct gateway_config *ipv6_gateway;
 	bool default_checked;
 };
+
+
+#define MULTI_IFACE_TABLE_ID 10
+static uint32_t connection_mark = MULTI_IFACE_TABLE_ID;
 
 static GHashTable *gateway_hash = NULL;
 
@@ -349,6 +356,14 @@ static struct gateway_data *add_gateway(struct connman_service *service,
 	if (!gateway || strlen(gateway) == 0)
 		return NULL;
 
+	enum connman_service_type service_type =
+					connman_service_get_type(service);
+
+	if (service_type == CONNMAN_SERVICE_TYPE_VPN) {
+		DBG("new gateway is VPN, won't do anything");
+		return NULL;
+	}
+
 	data = g_try_new0(struct gateway_data, 1);
 	if (!data)
 		return NULL;
@@ -367,6 +382,7 @@ static struct gateway_data *add_gateway(struct connman_service *service,
 	config->vpn = false;
 	config->vpn_phy_index = -1;
 	config->active = false;
+	config->extra_route_table_id = -1;
 
 	if (type == CONNMAN_IPCONFIG_TYPE_IPV4)
 		data->ipv4_gateway = config;
@@ -487,6 +503,73 @@ static void set_default_gateway(struct gateway_data *data,
 
 done:
 	__connman_service_indicate_default(data->service);
+}
+
+static void set_default_gateway_to_table(struct gateway_data *data,
+				enum connman_ipconfig_type type)
+{
+	int index = -1;
+	int status4 = 0;
+	bool do_ipv4 = false;
+
+	if (type == CONNMAN_IPCONFIG_TYPE_IPV4)
+		do_ipv4 = true;
+	else if (type == CONNMAN_IPCONFIG_TYPE_IPV6) {}
+	else
+		do_ipv4 = true;
+
+	DBG("type %d gateway ipv4 %p", type, data->ipv4_gateway);
+
+	index = __connman_service_get_index(data->service);
+
+	if (do_ipv4 && data->ipv4_gateway &&
+			g_strcmp0(data->ipv4_gateway->gateway,
+							"0.0.0.0") == 0) {
+	    DBG("it is not default gateway");
+		goto done;
+	}
+
+	DBG("add extra default gateway to table %d", connection_mark);
+	if (do_ipv4 && data->ipv4_gateway && -1 == data->ipv4_gateway->extra_route_table_id)
+	{
+		char iprule_cmd[100] = {0};
+		char addr_buf[INET_ADDRSTRLEN] = {0};
+		struct sockaddr_in sin;
+		void* addr = NULL;
+		memset(iprule_cmd, 0, sizeof(iprule_cmd));
+		__connman_inet_get_interface_address(index, AF_INET, &sin.sin_addr);
+		addr = &sin.sin_addr;
+		if (!inet_ntop(AF_INET, addr, addr_buf, INET_ADDRSTRLEN)) {
+			connman_error("%s : ERROR : get address failed", __func__);
+			goto done;
+		}
+
+		data->ipv4_gateway->extra_route_table_id = connection_mark;
+
+		status4 = __connman_inet_add_default_no_gateway_to_table(connection_mark++,
+					index, CONNMAN_IPCONFIG_TYPE_IPV4);
+
+		if (status4 < 0) {
+			connman_error("%s : ERROR : add ip route failed : errno=%d : table_id=%d",
+					__func__, status4, data->ipv4_gateway->extra_route_table_id);
+			data->ipv4_gateway->extra_route_table_id = -1;
+			goto done;
+		}
+
+		snprintf(iprule_cmd, sizeof(iprule_cmd), "ip rule add from %s table %d ",
+				addr_buf, data->ipv4_gateway->extra_route_table_id);
+		connman_info("%s: iprule_cmd = %s", __func__, iprule_cmd);
+		status4 = system(iprule_cmd);
+
+		if (status4 < 0) {
+			connman_error("%s : ERROR : add ip rule failed : errno=%d", __func__, status4);
+			goto done;
+		}
+	}
+
+
+done:
+	return;
 }
 
 static void unset_default_gateway(struct gateway_data *data,
@@ -907,8 +990,12 @@ int __connman_connection_gateway_add(struct connman_service *service,
 	}
 
 	if (!active_gateway) {
+		connman_info("%s : start set_default_gateway", __func__);
 		set_default_gateway(new_gateway, type);
 		goto done;
+	} else {
+		connman_info("%s : gateway is exist : indx=%d", __func__, active_gateway->index);
+		set_default_gateway_to_table(new_gateway, type);
 	}
 
 	if (type == CONNMAN_IPCONFIG_TYPE_IPV4 &&
@@ -942,6 +1029,61 @@ done:
 	return 0;
 }
 
+static void remove_default_gateway_from_table(struct gateway_data *data,
+				enum connman_ipconfig_type type)
+{
+	int index = -1;
+	int status4 = 0;
+	bool do_ipv4 = false;
+
+	if (type == CONNMAN_IPCONFIG_TYPE_IPV4)
+		do_ipv4 = true;
+	else if (type == CONNMAN_IPCONFIG_TYPE_IPV6) {}
+	else
+		do_ipv4 = true;
+
+	DBG("type %d gateway ipv4 %p ipv6 %p", type, data->ipv4_gateway);
+
+	index = __connman_service_get_index(data->service);
+
+	connman_info("%s : del default to table %d", __func__, data->ipv4_gateway->extra_route_table_id);
+	if (do_ipv4 && data->ipv4_gateway && data->ipv4_gateway->extra_route_table_id != -1)
+	{
+		char iprule_cmd[100] = {0};
+		char addr_buf[INET_ADDRSTRLEN] = {0};
+		struct sockaddr_in sin;
+		void* addr = NULL;
+		memset(iprule_cmd, 0, sizeof(iprule_cmd));
+		__connman_inet_get_interface_address(index, AF_INET, &sin.sin_addr);
+		addr = &sin.sin_addr;
+		if (!inet_ntop(AF_INET, addr, addr_buf, INET_ADDRSTRLEN)) {
+			connman_error("%s : ERROR : get address failed", __func__);
+			goto done;
+		}
+
+		snprintf(iprule_cmd, sizeof(iprule_cmd),
+				"ip rule del from all table %d ", data->ipv4_gateway->extra_route_table_id);
+		connman_info("%s : iprule_cmd = %s", __func__, iprule_cmd);
+		status4 = system(iprule_cmd);
+
+		if (status4 < 0) {
+			connman_error("%s : ERROR : delete ip rule failed : errno=%d", __func__, status4);
+		}
+
+		status4 = __connman_inet_del_default_from_table(data->ipv4_gateway->extra_route_table_id,
+					index, data->ipv4_gateway->gateway);
+
+		if (status4 < 0) {
+			connman_error("%s : ERROR : delete ip route failed : errno=%d", __func__, status4);
+		}
+
+		data->ipv4_gateway->extra_route_table_id = -1;
+  }
+
+done:
+	return;
+}
+
 void __connman_connection_gateway_remove(struct connman_service *service,
 					enum connman_ipconfig_type type)
 {
@@ -964,6 +1106,8 @@ void __connman_connection_gateway_remove(struct connman_service *service,
 	data = g_hash_table_lookup(gateway_hash, service);
 	if (!data)
 		return;
+
+	remove_default_gateway_from_table(data, type);
 
 	if (do_ipv4 && data->ipv4_gateway)
 		set_default4 = data->ipv4_gateway->vpn;
@@ -1049,6 +1193,9 @@ bool __connman_connection_update_gateway(void)
 		if (active_gateway->ipv4_gateway &&
 				active_gateway->ipv4_gateway->active) {
 
+			connman_info("%s : add extra route : indx=%d", __func__, active_gateway->index);
+			set_default_gateway_to_table(active_gateway, CONNMAN_IPCONFIG_TYPE_IPV4);
+
 			unset_default_gateway(active_gateway,
 						CONNMAN_IPCONFIG_TYPE_IPV4);
 			updated = true;
@@ -1064,9 +1211,13 @@ bool __connman_connection_update_gateway(void)
 	}
 
 	if (updated && default_gateway) {
-		if (default_gateway->ipv4_gateway)
+		if (default_gateway->ipv4_gateway) {
 			set_default_gateway(default_gateway,
 					CONNMAN_IPCONFIG_TYPE_IPV4);
+
+			connman_info("%s : remove extra route", __func__);
+			remove_default_gateway_from_table(default_gateway, CONNMAN_IPCONFIG_TYPE_IPV4);
+		}
 
 		if (default_gateway->ipv6_gateway)
 			set_default_gateway(default_gateway,

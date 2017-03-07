@@ -564,6 +564,16 @@ int connman_provider_set_domain(struct connman_provider *provider,
 	return 0;
 }
 
+int connman_provider_set_name(struct connman_provider *provider,
+					const char *name)
+{
+	DBG("provider %p domain %s", provider, name);
+
+	__connman_service_set_vpnname(provider->vpn_service, name);
+
+	return 0;
+}
+
 int connman_provider_set_nameservers(struct connman_provider *provider,
 					char * const *nameservers)
 {

@@ -41,6 +41,7 @@ static DBusMessage *get_properties(DBusConnection *conn,
 	DBusMessageIter array, dict;
 	dbus_bool_t offlinemode;
 	const char *str;
+	char** preferredcellular;
 
 	DBG("conn %p", conn);
 
@@ -63,6 +64,15 @@ static DBusMessage *get_properties(DBusConnection *conn,
 	connman_dbus_dict_append_basic(&dict, "SessionMode",
 					DBUS_TYPE_BOOLEAN,
 					&sessionmode);
+
+	preferredcellular = connman_setting_get_string_list("PreferredCellular");
+	if (preferredcellular)
+	{
+		str = g_strjoinv(",", preferredcellular);
+		connman_dbus_dict_append_basic(&dict, "PreferredCellular",
+						DBUS_TYPE_STRING,
+						&str);
+	}
 
 	connman_dbus_dict_close(&array, &dict);
 

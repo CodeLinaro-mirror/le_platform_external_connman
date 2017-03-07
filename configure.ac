@@ -150,6 +150,13 @@ fi
 AM_CONDITIONAL(L2TP, test "${enable_l2tp}" != "no")
 AM_CONDITIONAL(L2TP_BUILTIN, test "${enable_l2tp}" = "builtin")
 
+AM_CONDITIONAL(IPSECVICI, test "${enable_ipsecvici}" != "no")
+AM_CONDITIONAL(IPSECVICI_BUILTIN, test "${enable_ipsecvici}" = "builtin")
+
+AC_ARG_ENABLE(ipsecvici,
+	AC_HELP_STRING([--enable-ipsecvici], [enable ipsecvici support]),
+			[enable_ipsecvici=${enableval}], [enable_ipsecvici="no"])
+
 AC_ARG_WITH(pptp, AC_HELP_STRING([--with-pptp=PROGRAM],
         [specify location of pptp binary]), [path_pptp=${withval}])
 
@@ -400,6 +407,7 @@ AM_CONDITIONAL(VPN, test "${enable_openconnect}" != "no" -o \
 			"${enable_openvpn}" != "no" -o \
 			"${enable_vpnc}" != "no" -o \
 			"${enable_l2tp}" != "no" -o \
-			"${enable_pptp}" != "no")
+			"${enable_pptp}" != "no" -o \
+			"${enable_ipsecvici}" != "no")
 
 AC_OUTPUT(Makefile include/version.h connman.pc)

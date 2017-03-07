@@ -2259,6 +2259,32 @@ int __connman_service_iterate_services(service_iterate_cb cb, void *user_data)
 	return 0;
 }
 
+static void append_vpn_name_state(DBusMessageIter *dict, void* user_data)
+{
+	const char *str;
+	struct connman_service* service = (struct connman_service*)user_data;
+	str = __connman_service_type2string(service->type);
+	if (str && g_str_match_string("vpn", str, 0)) {
+		str = __connman_service_get_name(service);
+		DBG("connman service get name %s", str);
+		if (str)
+			connman_dbus_dict_append_basic(dict, "Name",
+						DBUS_TYPE_STRING, &str);
+
+		str = state2string(service->state);
+		DBG("connman service get state %s", str);
+		if (str)
+			connman_dbus_dict_append_basic(dict, "State",
+						DBUS_TYPE_STRING, &str);
+
+		DBG("connman service getting addr");
+		if (service->ipconfig_ipv4) {
+			__connman_ipconfig_append_ipv4addr(service->ipconfig_ipv4,
+					dict);
+		}
+	}
+}
+
 static void append_properties(DBusMessageIter *dict, dbus_bool_t limited,
 					struct connman_service *service)
 {
@@ -2493,6 +2519,21 @@ void __connman_service_set_domainname(struct connman_service *service,
 	service->domainname = g_strdup(domainname);
 
 	domain_changed(service);
+}
+
+void __connman_service_set_vpnname(struct connman_service *service,
+						const char *name)
+{
+	if (!service || service->hidden)
+		return;
+
+	g_free(service->name);
+	service->name = g_strdup(name);
+
+	if (allow_property_changed(service))
+		connman_dbus_property_changed_basic(service->path,
+				CONNMAN_SERVICE_INTERFACE, "Name",
+				DBUS_TYPE_STRING, &service->name);
 }
 
 const char *connman_service_get_domainname(struct connman_service *service)
@@ -4344,7 +4385,7 @@ static void service_append_added_foreach(gpointer data, gpointer user_data)
 	} else {
 		DBG("changed %s", service->path);
 
-		append_struct_service(iter, NULL, service);
+		append_struct_service(iter, append_vpn_name_state, service);
 	}
 }
 

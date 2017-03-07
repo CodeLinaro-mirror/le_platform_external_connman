@@ -57,6 +57,7 @@ int vpn_register(const char *name, struct vpn_driver *driver,
 void vpn_unregister(const char *provider_name);
 void vpn_died(struct connman_task *task, int exit_code, void *user_data);
 int vpn_set_ifname(struct vpn_provider *provider, const char *ifname);
+void vpn_notify_from_plugins(struct vpn_provider *provider, const int* state);
 
 #ifdef __cplusplus
 }

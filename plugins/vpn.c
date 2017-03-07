@@ -1801,6 +1801,11 @@ static gboolean property_changed(DBusConnection *conn,
 		g_free(data->domain);
 		data->domain = g_strdup(str);
 		connman_provider_set_domain(data->provider, data->domain);
+	} else if (g_str_equal(key, "Name")) {
+		dbus_message_iter_get_basic(&value, &str);
+		g_free(data->name);
+		data->name = g_strdup(str);
+		connman_provider_set_name(data->provider, data->name);
 	}
 
 	if (ip_set && err == 0) {

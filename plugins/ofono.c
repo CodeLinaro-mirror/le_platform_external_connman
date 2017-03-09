@@ -1098,7 +1098,10 @@ static void add_network(struct modem_data *modem,
 
 	connman_network_set_strength(context->network, modem->strength);
 
-	group = get_ident(context->path);
+	// group = get_ident(context->path);
+	// customize name cellular+imisi+NAD0+context0
+	group = g_strdup_printf("%s_%s", get_ident(modem->path),
+			get_ident(context->path));
 	connman_network_set_group(context->network, group);
 
 	connman_network_set_bool(context->network, "Roaming",

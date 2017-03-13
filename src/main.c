@@ -78,6 +78,8 @@ static struct {
 	char **tethering_interface_blacklist;
 	char **tethering_interface_nat;
 	char **preferred_cellular;
+	char *vendor_class_id;
+	bool enable_online_check;
 } connman_settings  = {
 	.bg_scan = true,
 	.pref_timeservers = NULL,
@@ -96,6 +98,8 @@ static struct {
 	.tethering_interface_blacklist = NULL,
 	.tethering_interface_nat = NULL,
 	.preferred_cellular = NULL,
+	.vendor_class_id = NULL,
+	.enable_online_check = true,
 };
 
 #define CONF_BG_SCAN                    "BackgroundScanning"
@@ -115,6 +119,8 @@ static struct {
 #define CONF_BLACKLIST_TETHERING_INTERFACE  "TetheringInterfaceBlacklist"
 #define CONF_NAT_TETHERING_INTERFACE    "TetheringInterfaceNAT"
 #define CONF_PREFERRED_CELLULAR         "PreferredCellular"
+#define CONF_VENDOR_CLASS_ID            "VendorClassID"
+#define CONF_ENABLE_ONLINE_CHECK        "EnableOnlineCheck"
 
 static const char *supported_options[] = {
 	CONF_BG_SCAN,
@@ -134,6 +140,8 @@ static const char *supported_options[] = {
 	CONF_BLACKLIST_TETHERING_INTERFACE,
 	CONF_NAT_TETHERING_INTERFACE,
 	CONF_PREFERRED_CELLULAR,
+	CONF_VENDOR_CLASS_ID,
+	CONF_ENABLE_ONLINE_CHECK,
 	NULL
 };
 
@@ -412,6 +420,15 @@ static void parse_config(GKeyFile *config)
 
 	if (!error)
 		connman_settings.preferred_cellular = preferedcellularlist;
+	boolean = __connman_config_get_bool(config, "General",
+					CONF_ENABLE_ONLINE_CHECK, &error);
+	if (!error) {
+		connman_settings.enable_online_check = boolean;
+		if (!boolean)
+			connman_info("Online check disabled by main config.");
+	}
+
+	g_clear_error(&error);
 }
 
 static int config_init(const char *file)
@@ -591,6 +608,9 @@ bool connman_setting_get_bool(const char *key)
 
 	if (g_str_equal(key, CONF_ENABLE_6TO4))
 		return connman_settings.enable_6to4;
+
+	if (g_str_equal(key, CONF_ENABLE_ONLINE_CHECK))
+		return connman_settings.enable_online_check;
 
 	return false;
 }

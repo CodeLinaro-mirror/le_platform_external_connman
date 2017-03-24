@@ -3,6 +3,11 @@ plugin_cflags = -fvisibility=hidden -I$(srcdir)/gdbus \
 					@DBUS_CFLAGS@ @GLIB_CFLAGS@
 plugin_ldflags = -no-undefined -module -avoid-version
 
+if TUN_CONVERGENCE
+builtin_modules += tun_convergence
+builtin_sources += plugins/tun_convergence.c
+endif
+
 if LOOPBACK
 builtin_modules += loopback
 builtin_sources += plugins/loopback.c

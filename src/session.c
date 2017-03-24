@@ -166,6 +166,8 @@ static int bearer2service(const char *bearer, enum connman_service_type *type)
 		*type = CONNMAN_SERVICE_TYPE_CELLULAR;
 	else if (g_strcmp0(bearer, "vpn") == 0)
 		*type = CONNMAN_SERVICE_TYPE_VPN;
+	else if (g_strcmp0(bearer, "tun") == 0)
+		*type = CONNMAN_SERVICE_TYPE_TUN_CONVERGENCE;
 	else
 		return -EINVAL;
 
@@ -187,6 +189,8 @@ static char *service2bearer(enum connman_service_type type)
 		return "cellular";
 	case CONNMAN_SERVICE_TYPE_VPN:
 		return "vpn";
+	case CONNMAN_SERVICE_TYPE_TUN_CONVERGENCE:
+		return "tun";
 	case CONNMAN_SERVICE_TYPE_SYSTEM:
 	case CONNMAN_SERVICE_TYPE_GPS:
 	case CONNMAN_SERVICE_TYPE_P2P:

@@ -153,6 +153,14 @@ static void read_uevent(struct interface_data *interface)
 			continue;
 		pos[0] = '\0';
 
+		/* We haven't got a DEVTYPE, let's check if it's a tun_convergence interface */
+		if (strncmp(line, "INTERFACE=", 10) == 0) {
+			if(strncmp(line + 10, "convergence0", 12) == 0) {
+				interface->service_type = CONNMAN_SERVICE_TYPE_TUN_CONVERGENCE;
+				interface->device_type = CONNMAN_DEVICE_TYPE_TUN_CONVERGENCE;
+			}
+		}
+
 		if (strncmp(line, "DEVTYPE=", 8) != 0)
 			continue;
 
@@ -173,7 +181,6 @@ static void read_uevent(struct interface_data *interface)
 		} else if (strcmp(line + 8, "vlan") == 0) {
 			interface->service_type = CONNMAN_SERVICE_TYPE_ETHERNET;
 			interface->device_type = CONNMAN_DEVICE_TYPE_ETHERNET;
-
 		} else {
 			interface->service_type = CONNMAN_SERVICE_TYPE_UNKNOWN;
 			interface->device_type = CONNMAN_DEVICE_TYPE_UNKNOWN;
@@ -466,8 +473,7 @@ static void process_newlink(unsigned short type, int index, unsigned flags,
 
 		g_hash_table_insert(interface_list,
 					GINT_TO_POINTER(index), interface);
-
-		if (type == ARPHRD_ETHER)
+		if (type == ARPHRD_ETHER || type == ARPHRD_NONE)
 			read_uevent(interface);
 	} else
 		interface = NULL;

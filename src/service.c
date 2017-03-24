@@ -202,6 +202,8 @@ const char *__connman_service_type2string(enum connman_service_type type)
 		return "gadget";
 	case CONNMAN_SERVICE_TYPE_P2P:
 		return "p2p";
+	case CONNMAN_SERVICE_TYPE_TUN_CONVERGENCE:
+		return "tun";
 	}
 
 	return NULL;
@@ -230,6 +232,9 @@ enum connman_service_type __connman_service_string2type(const char *str)
 		return CONNMAN_SERVICE_TYPE_SYSTEM;
 	if (strcmp(str, "p2p") == 0)
 		return CONNMAN_SERVICE_TYPE_P2P;
+	if (strcmp(str, "tun") == 0)
+		return CONNMAN_SERVICE_TYPE_TUN_CONVERGENCE;
+
 
 	return CONNMAN_SERVICE_TYPE_UNKNOWN;
 }
@@ -375,6 +380,7 @@ int __connman_service_load_modifiable(struct connman_service *service)
 	case CONNMAN_SERVICE_TYPE_BLUETOOTH:
 	case CONNMAN_SERVICE_TYPE_CELLULAR:
 	case CONNMAN_SERVICE_TYPE_ETHERNET:
+	case CONNMAN_SERVICE_TYPE_TUN_CONVERGENCE:
 		autoconnect = g_key_file_get_boolean(keyfile,
 				service->identifier, "AutoConnect", &error);
 		if (!error)
@@ -490,6 +496,7 @@ static int service_load(struct connman_service *service)
 		/* fall through */
 
 	case CONNMAN_SERVICE_TYPE_ETHERNET:
+	case CONNMAN_SERVICE_TYPE_TUN_CONVERGENCE:
 		autoconnect = g_key_file_get_boolean(keyfile,
 				service->identifier, "AutoConnect", &error);
 		if (!error)
@@ -659,6 +666,7 @@ static int service_save(struct connman_service *service)
 		/* fall through */
 
 	case CONNMAN_SERVICE_TYPE_ETHERNET:
+	case CONNMAN_SERVICE_TYPE_TUN_CONVERGENCE:
 		if (service->favorite)
 			g_key_file_set_boolean(keyfile, service->identifier,
 					"AutoConnect", service->autoconnect);
@@ -2352,6 +2360,7 @@ static void append_properties(DBusMessageIter *dict, dbus_bool_t limited,
 	case CONNMAN_SERVICE_TYPE_WIFI:
 	case CONNMAN_SERVICE_TYPE_ETHERNET:
 	case CONNMAN_SERVICE_TYPE_BLUETOOTH:
+	case CONNMAN_SERVICE_TYPE_TUN_CONVERGENCE:
 	case CONNMAN_SERVICE_TYPE_GADGET:
 		connman_dbus_dict_append_dict(dict, "Ethernet",
 						append_ethernet, service);
@@ -3697,6 +3706,7 @@ void __connman_service_set_active_session(bool enable, GSList *list)
 		case CONNMAN_SERVICE_TYPE_GPS:
 		case CONNMAN_SERVICE_TYPE_VPN:
 		case CONNMAN_SERVICE_TYPE_P2P:
+		case CONNMAN_SERVICE_TYPE_TUN_CONVERGENCE:
 			break;
 		}
 
@@ -4807,6 +4817,11 @@ static gint service_compare(gconstpointer a, gconstpointer b)
 
 	if (service_a->type != service_b->type) {
 
+        if (service_a->type == CONNMAN_SERVICE_TYPE_TUN_CONVERGENCE)
+			return -1;
+		if (service_b->type == CONNMAN_SERVICE_TYPE_TUN_CONVERGENCE)
+			return 1;
+
 		if (service_a->type == CONNMAN_SERVICE_TYPE_ETHERNET)
 			return -1;
 		if (service_b->type == CONNMAN_SERVICE_TYPE_ETHERNET)
@@ -4837,7 +4852,6 @@ static gint service_compare(gconstpointer a, gconstpointer b)
 		if (service_b->type == CONNMAN_SERVICE_TYPE_GADGET)
 			return 1;
 	}
-
 	if (service_a->type == CONNMAN_SERVICE_TYPE_CELLULAR
 			&& service_b->type == CONNMAN_SERVICE_TYPE_CELLULAR)
 	{
@@ -4845,7 +4859,6 @@ static gint service_compare(gconstpointer a, gconstpointer b)
 		if (0 != ret)
 			return ret;
 	}
-
 	strength = (gint) service_b->strength - (gint) service_a->strength;
 	if (strength)
 		return strength;
@@ -5930,6 +5943,7 @@ static bool prepare_network(struct connman_service *service)
 	case CONNMAN_NETWORK_TYPE_BLUETOOTH_PAN:
 	case CONNMAN_NETWORK_TYPE_BLUETOOTH_DUN:
 	case CONNMAN_NETWORK_TYPE_CELLULAR:
+	case CONNMAN_NETWORK_TYPE_TUN_CONVERGENCE:
 		break;
 	}
 
@@ -5989,6 +6003,7 @@ static int service_connect(struct connman_service *service)
 	case CONNMAN_SERVICE_TYPE_P2P:
 		return -EINVAL;
 	case CONNMAN_SERVICE_TYPE_ETHERNET:
+	case CONNMAN_SERVICE_TYPE_TUN_CONVERGENCE:
 	case CONNMAN_SERVICE_TYPE_GADGET:
 	case CONNMAN_SERVICE_TYPE_BLUETOOTH:
 	case CONNMAN_SERVICE_TYPE_CELLULAR:
@@ -6112,7 +6127,7 @@ int __connman_service_connect(struct connman_service *service,
 	case CONNMAN_SERVICE_TYPE_GPS:
 	case CONNMAN_SERVICE_TYPE_P2P:
 		return -EINVAL;
-
+	case CONNMAN_SERVICE_TYPE_TUN_CONVERGENCE:
 	case CONNMAN_SERVICE_TYPE_ETHERNET:
 	case CONNMAN_SERVICE_TYPE_GADGET:
 	case CONNMAN_SERVICE_TYPE_BLUETOOTH:
@@ -6617,6 +6632,7 @@ struct connman_service *connman_service_lookup_from_network(struct connman_netwo
 
 	name = g_strdup_printf("%s_%s_%s",
 			__connman_network_get_type(network), ident, group);
+
 	service = lookup_by_identifier(name);
 	g_free(name);
 
@@ -6720,6 +6736,8 @@ static enum connman_service_type convert_network_type(struct connman_network *ne
 		return CONNMAN_SERVICE_TYPE_CELLULAR;
 	case CONNMAN_NETWORK_TYPE_GADGET:
 		return CONNMAN_SERVICE_TYPE_GADGET;
+	case CONNMAN_NETWORK_TYPE_TUN_CONVERGENCE:
+		return CONNMAN_SERVICE_TYPE_TUN_CONVERGENCE;
 	}
 
 	return CONNMAN_SERVICE_TYPE_UNKNOWN;
@@ -6869,6 +6887,7 @@ struct connman_service * __connman_service_create_from_network(struct connman_ne
 	case CONNMAN_SERVICE_TYPE_P2P:
 		break;
 	case CONNMAN_SERVICE_TYPE_ETHERNET:
+	case CONNMAN_SERVICE_TYPE_TUN_CONVERGENCE:
 		service->favorite = true;
 		break;
 	}
@@ -6902,6 +6921,7 @@ struct connman_service * __connman_service_create_from_network(struct connman_ne
 
 			case CONNMAN_SERVICE_TYPE_GADGET:
 			case CONNMAN_SERVICE_TYPE_ETHERNET:
+			case CONNMAN_SERVICE_TYPE_TUN_CONVERGENCE:
 			case CONNMAN_SERVICE_TYPE_CELLULAR:
 				if (service->autoconnect) {
 					__connman_service_connect(service,

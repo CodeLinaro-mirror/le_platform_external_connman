@@ -1176,6 +1176,7 @@ static int try_provision_service(struct connman_config_service *config,
 	case CONNMAN_SERVICE_TYPE_GPS:
 	case CONNMAN_SERVICE_TYPE_VPN:
 	case CONNMAN_SERVICE_TYPE_P2P:
+	case CONNMAN_SERVICE_TYPE_TUN_CONVERGENCE:
 
 		return -ENOENT;
 	}

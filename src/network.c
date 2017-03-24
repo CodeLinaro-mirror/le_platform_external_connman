@@ -109,6 +109,8 @@ static const char *type2string(enum connman_network_type type)
 		return "bluetooth";
 	case CONNMAN_NETWORK_TYPE_CELLULAR:
 		return "cellular";
+	case CONNMAN_NETWORK_TYPE_TUN_CONVERGENCE:
+		return "tun";
 	}
 
 	return NULL;
@@ -594,9 +596,6 @@ static void set_connected(struct connman_network *network)
 	ipconfig_ipv4 = __connman_service_get_ip4config(service);
 	ipconfig_ipv6 = __connman_service_get_ip6config(service);
 
-	DBG("service %p ipv4 %p ipv6 %p", service, ipconfig_ipv4,
-		ipconfig_ipv6);
-
 	__connman_network_enable_ipconfig(network, ipconfig_ipv4);
 	__connman_network_enable_ipconfig(network, ipconfig_ipv6);
 }
@@ -753,6 +752,7 @@ static int network_probe(struct connman_network *network)
 	case CONNMAN_NETWORK_TYPE_BLUETOOTH_DUN:
 	case CONNMAN_NETWORK_TYPE_CELLULAR:
 	case CONNMAN_NETWORK_TYPE_WIFI:
+	case CONNMAN_NETWORK_TYPE_TUN_CONVERGENCE:
 		network->driver = driver;
 		if (!__connman_service_create_from_network(network)) {
 			network->driver = NULL;
@@ -783,6 +783,7 @@ static void network_remove(struct connman_network *network)
 	case CONNMAN_NETWORK_TYPE_BLUETOOTH_DUN:
 	case CONNMAN_NETWORK_TYPE_CELLULAR:
 	case CONNMAN_NETWORK_TYPE_WIFI:
+	case CONNMAN_NETWORK_TYPE_TUN_CONVERGENCE:
 		if (network->group) {
 			__connman_service_remove_from_network(network);
 
@@ -1072,6 +1073,7 @@ void connman_network_set_group(struct connman_network *network,
 	case CONNMAN_NETWORK_TYPE_BLUETOOTH_DUN:
 	case CONNMAN_NETWORK_TYPE_CELLULAR:
 	case CONNMAN_NETWORK_TYPE_WIFI:
+	case CONNMAN_NETWORK_TYPE_TUN_CONVERGENCE:
 		break;
 	}
 
@@ -1122,6 +1124,7 @@ bool __connman_network_get_weakness(struct connman_network *network)
 	case CONNMAN_NETWORK_TYPE_BLUETOOTH_PAN:
 	case CONNMAN_NETWORK_TYPE_BLUETOOTH_DUN:
 	case CONNMAN_NETWORK_TYPE_CELLULAR:
+	case CONNMAN_NETWORK_TYPE_TUN_CONVERGENCE:
 		break;
 	case CONNMAN_NETWORK_TYPE_WIFI:
 		if (network->strength > 0 && network->strength < 20)
@@ -2023,6 +2026,7 @@ void connman_network_update(struct connman_network *network)
 	case CONNMAN_NETWORK_TYPE_BLUETOOTH_DUN:
 	case CONNMAN_NETWORK_TYPE_CELLULAR:
 	case CONNMAN_NETWORK_TYPE_WIFI:
+	case CONNMAN_NETWORK_TYPE_TUN_CONVERGENCE:
 		break;
 	}
 

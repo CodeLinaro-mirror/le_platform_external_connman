@@ -96,7 +96,8 @@ static const char *type2description(enum connman_device_type type)
 		return "Cellular";
 	case CONNMAN_DEVICE_TYPE_GADGET:
 		return "Gadget";
-
+	case CONNMAN_DEVICE_TYPE_TUN_CONVERGENCE:
+		return "Tun";
 	}
 
 	return NULL;
@@ -120,7 +121,8 @@ static const char *type2string(enum connman_device_type type)
 		return "cellular";
 	case CONNMAN_DEVICE_TYPE_GADGET:
 		return "gadget";
-
+	case CONNMAN_DEVICE_TYPE_TUN_CONVERGENCE:
+		return "tun";
 	}
 
 	return NULL;
@@ -146,7 +148,8 @@ enum connman_service_type __connman_device_get_service_type(
 		return CONNMAN_SERVICE_TYPE_CELLULAR;
 	case CONNMAN_DEVICE_TYPE_GADGET:
 		return CONNMAN_SERVICE_TYPE_GADGET;
-
+	case CONNMAN_DEVICE_TYPE_TUN_CONVERGENCE:
+		return CONNMAN_SERVICE_TYPE_TUN_CONVERGENCE;
 	}
 
 	return CONNMAN_SERVICE_TYPE_UNKNOWN;
@@ -1058,6 +1061,7 @@ int __connman_device_request_scan(enum connman_service_type type)
 	case CONNMAN_SERVICE_TYPE_GPS:
 	case CONNMAN_SERVICE_TYPE_VPN:
 	case CONNMAN_SERVICE_TYPE_GADGET:
+	case CONNMAN_SERVICE_TYPE_TUN_CONVERGENCE:
 		return -EOPNOTSUPP;
 	case CONNMAN_SERVICE_TYPE_WIFI:
 	case CONNMAN_SERVICE_TYPE_P2P:
@@ -1227,6 +1231,7 @@ struct connman_device *connman_device_create_from_index(int index)
 	case CONNMAN_DEVICE_TYPE_ETHERNET:
 	case CONNMAN_DEVICE_TYPE_GADGET:
 	case CONNMAN_DEVICE_TYPE_WIFI:
+	case CONNMAN_DEVICE_TYPE_TUN_CONVERGENCE:
 		name = index2ident(index, "");
 		addr = index2addr(index);
 		break;
@@ -1249,6 +1254,7 @@ struct connman_device *connman_device_create_from_index(int index)
 		break;
 	case CONNMAN_DEVICE_TYPE_ETHERNET:
 	case CONNMAN_DEVICE_TYPE_GADGET:
+	case CONNMAN_SERVICE_TYPE_TUN_CONVERGENCE:
 		ident = index2ident(index, NULL);
 		break;
 	case CONNMAN_DEVICE_TYPE_WIFI:

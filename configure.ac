@@ -306,6 +306,11 @@ AC_ARG_ENABLE(loopback, AC_HELP_STRING([--disable-loopback],
 					[enable_loopback=${enableval}])
 AM_CONDITIONAL(LOOPBACK, test "${enable_loopback}" != "no")
 
+AC_ARG_ENABLE(tun_convergence, AC_HELP_STRING([--disable-tun_convergence],
+				[disable tun convergence support]),
+					[enable_tun_convergence=${enableval}])
+AM_CONDITIONAL(TUN_CONVERGENCE, test "${enable_tun_convergence}" != "no")
+
 AC_ARG_ENABLE(ethernet, AC_HELP_STRING([--disable-ethernet],
 				[disable Ethernet support]),
 					[enable_ethernet=${enableval}])

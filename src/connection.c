@@ -512,6 +512,11 @@ static void set_default_gateway_to_table(struct gateway_data *data,
 	int status4 = 0;
 	bool do_ipv4 = false;
 
+	if (NULL == data) {
+		connman_error("%s : ERROR : gateway data is null", __func__);
+		return;
+	}
+
 	if (type == CONNMAN_IPCONFIG_TYPE_IPV4)
 		do_ipv4 = true;
 	else if (type == CONNMAN_IPCONFIG_TYPE_IPV6) {}
@@ -1035,6 +1040,10 @@ static void remove_default_gateway_from_table(struct gateway_data *data,
 	int index = -1;
 	int status4 = 0;
 	bool do_ipv4 = false;
+	if (NULL == data) {
+		connman_error("%s : ERROR : gateway data is null", __func__);
+		return;
+	}
 
 	if (type == CONNMAN_IPCONFIG_TYPE_IPV4)
 		do_ipv4 = true;
@@ -1042,11 +1051,10 @@ static void remove_default_gateway_from_table(struct gateway_data *data,
 	else
 		do_ipv4 = true;
 
-	DBG("type %d gateway ipv4 %p ipv6 %p", type, data->ipv4_gateway);
+	DBG("type %d gateway ipv4 %p", type, data->ipv4_gateway);
 
 	index = __connman_service_get_index(data->service);
 
-	connman_info("%s : del default to table %d", __func__, data->ipv4_gateway->extra_route_table_id);
 	if (do_ipv4 && data->ipv4_gateway && data->ipv4_gateway->extra_route_table_id != -1)
 	{
 		char iprule_cmd[100] = {0};
@@ -1054,6 +1062,9 @@ static void remove_default_gateway_from_table(struct gateway_data *data,
 		struct sockaddr_in sin;
 		void* addr = NULL;
 		memset(iprule_cmd, 0, sizeof(iprule_cmd));
+
+		connman_info("%s : del default to table %d", __func__, data->ipv4_gateway->extra_route_table_id);
+
 		__connman_inet_get_interface_address(index, AF_INET, &sin.sin_addr);
 		addr = &sin.sin_addr;
 		if (!inet_ntop(AF_INET, addr, addr_buf, INET_ADDRSTRLEN)) {
@@ -1078,7 +1089,7 @@ static void remove_default_gateway_from_table(struct gateway_data *data,
 		}
 
 		data->ipv4_gateway->extra_route_table_id = -1;
-  }
+	}
 
 done:
 	return;

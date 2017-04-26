@@ -206,9 +206,26 @@ static void add_network(struct connman_device *device,
 
 static void set_connected(struct tun_convergence_data *tun_convergence)
 {
+	int fd;
+	struct ifreq ifr;
+	struct connman_service *service;
+	struct connman_ipaddress *ipv4_address;
+
 	DBG("-->set_connected");
+	fd = socket(AF_INET, SOCK_DGRAM, 0);
+	ifr.ifr_addr.sa_family = AF_INET;
+	strncpy(ifr.ifr_name, "convergence0", IFNAMSIZ-1);
+	ioctl(fd, SIOCGIFADDR, &ifr);
+	ipv4_address = connman_ipaddress_alloc(CONNMAN_IPCONFIG_TYPE_IPV4);
+	service = connman_service_lookup_from_network(tun_convergence->network);
+	if (!service)
+		return;
+	connman_service_create_ip4config(service, tun_convergence->index);
+
 	connman_network_set_ipv4_method(tun_convergence->network, CONNMAN_IPCONFIG_METHOD_MANUAL);
-	connman_network_set_ipv6_method(tun_convergence->network, CONNMAN_IPCONFIG_METHOD_MANUAL);
+	connman_ipaddress_set_ipv4(ipv4_address, inet_ntoa(((struct sockaddr_in *)&ifr.ifr_addr)->sin_addr), "255.255.255.255", "0.0.0.0");
+	connman_network_set_ipaddress(tun_convergence->network, ipv4_address);
+	connman_ipaddress_free(ipv4_address);
 	// We don't really need a DNS server for our convergence plugin, put a dummy one
 	connman_network_set_nameservers(tun_convergence->network, "127.0.0.1");
 	connman_network_set_connected(tun_convergence->network, true);

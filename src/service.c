@@ -4788,6 +4788,14 @@ static gint service_compare(gconstpointer a, gconstpointer b)
 			return 1;
 	}
 
+	if(service_a->type == CONNMAN_SERVICE_TYPE_TUN_CONVERGENCE
+           && service_b->type == CONNMAN_SERVICE_TYPE_CELLULAR)
+	    return -1;
+
+	if(service_a->type == CONNMAN_SERVICE_TYPE_CELLULAR
+           && service_b->type == CONNMAN_SERVICE_TYPE_TUN_CONVERGENCE)
+	    return 1;
+
 	if (state_a != state_b) {
 		if (a_connected && b_connected) {
 			/* We prefer online over ready state */

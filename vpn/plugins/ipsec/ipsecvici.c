@@ -61,6 +61,7 @@
 #include "ipsec_api.h"
 #include "getaddr.h"
 #include "vti_setup.h"
+#include "pthread.h"
 #define ARRAY_SIZE(a) (sizeof(a)/sizeof(a[0]))
 
 
@@ -68,7 +69,7 @@ static DBusConnection *connection;
 static GMainLoop *main_loop = NULL;
 static unsigned int __terminated = 0;
 static GThread *listen_thread;
-
+static pthread_mutex_t ipsecvici_conn_mutex;
 
 #define CONN_COUNT 5
 #define ERR_INVALID -1
@@ -86,13 +87,28 @@ typedef enum command_format_options_t command_format_options_t;
 #define IPSEC_INIT_STATE	     0
 #define IPSEC_IKE_READY_STATE	   (1<<0)
 #define IPSEC_CHILD_READY_STATE    (1<<1)
-#define IPSEC_VTI_READY_STATE	   (1<<2)
-#define IPSEC_SUCCESS_STATE	   (1<<0)|(1<<1)|(1<<2)
+#define IPSEC_SUCCESS_STATE	   ((1<<0)|(1<<1))
+
+typedef enum {
+	IPSEC_E_CONN_DISCONNECTED = 0,
+	IPSEC_E_CONN_DISCONNECTING,
+	IPSEC_E_CONN_CONNECTED,
+	IPSEC_E_CONN_CONNECTING,
+	IPSEC_E_CONN_INVALID = -1,
+} ipsecvici_conn_state_t;
+
+typedef enum {
+	IPSEC_E_ACTION_NO_CHANGE = 0,
+	IPSEC_E_ACTION_CONNECT,
+	IPSEC_E_ACTION_DISCONNECT,
+	IPSEC_E_ACTION_INVALID = -1,
+} ipsecvici_action_type_t;
 
 struct ipsec_conn {
 	char* vpn_name;		//e.g. NAD wifi ethernet
 	char* conn_name;	//e.g. home_v4
-	int state;
+	int ipsec_state;
+	int conn_state;
 	struct vpn_provider *provider;
 	struct ipsecvici_private_data private_data;
 } conns[CONN_COUNT];
@@ -182,7 +198,11 @@ static int ipsecvici_ike_kv_cb(void* data, vici_res_t* res, char* name, void* va
 	if (0 == g_strcmp0("state", name)) {
 		if (g_str_match_string("ESTABLISHED", (char *)value, 0)) {
 			DBG("ike up %s success \r\n", (char* )value);
-			conns[*index].state |= IPSEC_IKE_READY_STATE;
+			conns[*index].ipsec_state |= IPSEC_IKE_READY_STATE;
+		}
+		else if (g_str_match_string("DELETING", (char *)value, 0)) {
+			DBG("ike down %s success \r\n", (char* )value);
+			conns[*index].ipsec_state &= ~IPSEC_IKE_READY_STATE;
 		}
 		else {
 			DBG("msg value %s\r\n", (char* )value);
@@ -215,8 +235,12 @@ static int ipsecvici_child_kv_cb(void* data, vici_res_t* res, char* name, void* 
 
 	if (0 == g_strcmp0("state", name)) {
 		if (g_str_match_string("ESTABLISHED", (char *)value, 0)) {
-			DBG("child up % success s\r\n", (char* )value);
-			conns[*index].state |= IPSEC_CHILD_READY_STATE;
+			DBG("child up %s success \r\n", (char* )value);
+			conns[*index].ipsec_state |= IPSEC_CHILD_READY_STATE;
+		}
+		else if (g_str_match_string("DELETING", (char *)value, 0)) {
+			DBG("child down %s success \r\n", (char* )value);
+			conns[*index].ipsec_state &= ~IPSEC_CHILD_READY_STATE;
 		}
 		else {
 			DBG("msg value %s\r\n", (char* )value);
@@ -285,32 +309,97 @@ static int ipsecvici_conn_cb(void *user, vici_res_t *res, char *name)
 		vici_parse_cb(res, ipsecvici_child_section_cb, ipsecvici_child_kv_cb, ipsecvici_local_ip_list_cb, &index);
 	return 0;
 }
+static bool do_clean_jobs(int index)
+{
+	bool ret = FALSE;
+	if (0 > index || index >= CONN_COUNT) {
+		connman_error("invalid index = %d\n", index);
+		return ERR_INVALID;
+	}
+	ret = vti_cleanup(&conns[index].private_data);
+	g_free(conns[index].private_data.local_host);
+	g_free(conns[index].private_data.remote_host);
+	g_free(conns[index].private_data.local_vips);
+	g_free(conns[index].private_data.mark_in);
+	g_free(conns[index].conn_name);
+	conns[index].private_data.local_host = NULL;
+	conns[index].private_data.remote_host = NULL;
+	conns[index].private_data.local_vips = NULL;
+	conns[index].private_data.mark_in = NULL;
+	conns[index].conn_name = NULL;
+
+	return ret;
+}
+
+static void get_ipsec_server_state(int* state)
+{
+	int index = 0;
+	for (index = 0; index < CONN_COUNT; index++) {
+		state[index] = conns[index].ipsec_state;
+	}
+	return ;
+}
+
+static void update_ipsec_action(int* action, const int* old_state, const int* new_state)
+{
+	int index = 0;
+	for (index = 0; index < CONN_COUNT; index++) {
+		if (old_state[index] == new_state[index]) {
+			continue;
+		}
+		DBG( "state change: old_state:%d -> new_state: %d \n", old_state[index], new_state[index]);
+		if (old_state[index] != IPSEC_SUCCESS_STATE && new_state[index] == IPSEC_SUCCESS_STATE) {
+			DBG("do connect action");
+			action[index] = IPSEC_E_ACTION_CONNECT;
+		} else if ((old_state[index] & IPSEC_IKE_READY_STATE)
+				&& ~(new_state[index] & IPSEC_IKE_READY_STATE) ) {
+			DBG("do disconnect action");
+			action[index] = IPSEC_E_ACTION_DISCONNECT;
+		} else {
+			DBG("no action");
+		}
+	}
+
+	return ;
+}
 
 static void list_cb(command_format_options_t *format, char *name, vici_res_t *res)
 {
 	char buf[256];
-	int state, err = 0, index = 0;
+	int old_server_state[CONN_COUNT] = {IPSEC_INIT_STATE};
+	int new_server_state[CONN_COUNT] = {IPSEC_INIT_STATE};
+	int action[CONN_COUNT] = {IPSEC_E_ACTION_NO_CHANGE};
+	int err = 0, index = 0;
 	struct addrinfo tips, *pres;
 	struct connman_ipaddress *ipaddr = NULL;
 	char* server;
 
 	DBG("event name: %s happens\n", name);
 
+	get_ipsec_server_state(old_server_state);
+
 	vici_parse_cb(res, ipsecvici_conn_cb, NULL, NULL, name);
+
+	get_ipsec_server_state(new_server_state);
+
+	update_ipsec_action(action, old_server_state, new_server_state);
 	/*
 	 * if both ike and child are ready try vti here.
 	 */
 
 	for (index = 0; index < CONN_COUNT; index++) {
-		DBG( "ipsecvici conns index: %d state: %d\n", index, conns[index].state);
-		if (conns[index].state == (IPSEC_IKE_READY_STATE | IPSEC_CHILD_READY_STATE)) {
-			/* vti setup */
-			vti_setup(&conns[index].private_data); //vti setup here
-			conns[index].state |= IPSEC_VTI_READY_STATE;
-			/*
-			 * Only if ike/child/vti all ready, ipsec is ready.
-			 */
-			if (conns[index].state == IPSEC_SUCCESS_STATE) {
+		DBG( "ipsecvici conns index:%d ipsec_state:%d conn_state:%d action:%d \n",
+				index, conns[index].ipsec_state, conns[index].conn_state, action[index]);
+		if (IPSEC_E_ACTION_CONNECT == action[index]) {
+			DBG("start to do connection");
+
+			pthread_mutex_lock(&ipsecvici_conn_mutex);
+
+			/* connection jobs */
+			if (conns[index].conn_state == IPSEC_E_CONN_CONNECTING) {
+				/* vti setup */
+				DBG( "do vti jobs\n");
+				vti_setup(&conns[index].private_data); //vti setup here
 				/*
 				 * The setting of provider ipaddr does not make much sense
 				 * for ipsec tunnels because we do not have any tunnel device
@@ -321,8 +410,10 @@ static void list_cb(command_format_options_t *format, char *name, vici_res_t *re
 						conns[index].private_data.vpn_name);
 				server = vpn_provider_get_string(conns[index].provider, "Host");
 				if (!server) {
+					connman_error("%s: ERR : server is not exist", __func__);
 					vpn_provider_set_state(conns[index].provider,
 							VPN_PROVIDER_STATE_FAILURE);
+					pthread_mutex_unlock(&ipsecvici_conn_mutex);
 					goto out;
 				}
 				memset(&tips, 0, sizeof(tips));
@@ -331,8 +422,10 @@ static void list_cb(command_format_options_t *format, char *name, vici_res_t *re
 
 				err = getaddrinfo(server, NULL, &tips, &pres);
 				if (err) {
+					connman_error("%s: ERR : addrinfo is not exist", __func__);
 					vpn_provider_set_state(conns[index].provider,
 							VPN_PROVIDER_STATE_FAILURE);
+					pthread_mutex_unlock(&ipsecvici_conn_mutex);
 					goto out;
 				}
 
@@ -351,6 +444,7 @@ static void list_cb(command_format_options_t *format, char *name, vici_res_t *re
 						freeaddrinfo(pres);
 						vpn_provider_set_state(conns[index].provider,
 								VPN_PROVIDER_STATE_FAILURE);
+						pthread_mutex_unlock(&ipsecvici_conn_mutex);
 						goto out;
 				}
 
@@ -361,9 +455,44 @@ static void list_cb(command_format_options_t *format, char *name, vici_res_t *re
 				 * Set the provider state properly, otherwise service will disconnect
 				 * it after 2 minutes (CONNECT_TIMEOUT in service.c)
 				 */
+				conns[index].conn_state = IPSEC_E_CONN_CONNECTED;
 				vpn_provider_set_state(conns[index].provider, VPN_PROVIDER_STATE_READY);
 				/* vpn_notify_from_plugins(conns[index].provider, &state); */
 			}
+			pthread_mutex_unlock(&ipsecvici_conn_mutex);
+		} /* IPSEC_E_ACTION_CONNECT == action[index] */
+		else if (IPSEC_E_ACTION_DISCONNECT == action[index]) {
+			/* disconnection jobs */
+			DBG("start to do disconnection \n");
+			pthread_mutex_lock(&ipsecvici_conn_mutex);
+			if (conns[index].conn_state != IPSEC_E_CONN_DISCONNECTED
+				&& conns[index].conn_state != IPSEC_E_CONN_DISCONNECTING) {
+				DBG( "do disconnection \n");
+				if (NULL == conns[index].provider) {
+					pthread_mutex_unlock(&ipsecvici_conn_mutex);
+					goto out;
+				}
+				conns[index].conn_state = IPSEC_E_CONN_DISCONNECTING;
+				const char* prov_name = vpn_provider_get_string(conns[index].provider, "Name");
+
+				DBG(" prov name is %s, index is %d, conn_name is %s\r\n",
+								prov_name ? prov_name : "(nil)", index, conns[index].conn_name);
+
+				do_clean_jobs(index);
+
+				conns[index].ipsec_state = IPSEC_INIT_STATE;
+				conns[index].conn_state = IPSEC_E_CONN_DISCONNECTED;
+				vpn_provider_set_state(conns[index].provider, VPN_PROVIDER_STATE_DISCONNECT);
+				vpn_provider_set_state(conns[index].provider, VPN_PROVIDER_STATE_IDLE);
+
+				vpn_provider_set_string(conns[index].provider, "ipsecvici.Password", NULL);
+
+				vpn_state_update_after_disconnect(conns[index].provider);
+			}
+			pthread_mutex_unlock(&ipsecvici_conn_mutex);
+		} /* IPSEC_E_ACTION_DISCONNECT == action[index] */
+		else {
+			// do nothing
 		}
 	}
 out:
@@ -381,7 +510,7 @@ static int listen_event()
 	guint signal;
 	int i,retries = 30;
 
-	DBG("ipsecvivi listening daemon enter.ver3\n");
+	DBG("ipsecvici listening daemon enter.ver3\n");
 
 	format |= COMMAND_FORMAT_PRETTY;
 	format |= COMMAND_FORMAT_RAW;
@@ -392,9 +521,9 @@ static int listen_event()
 	 *  charon default socket may not ready by now
 	 */
 	for (i = 0; i < retries; i++) {
-		DBG("ipsecvivi before connect .\r\n");
+		DBG("ipsecvici before connect .\r\n");
 		conn = vici_connect(NULL);
-		DBG("ipsecvivi after connect .\r\n");
+		DBG("ipsecvici after connect .\r\n");
 		if (conn)
 			break;
 		else
@@ -419,7 +548,7 @@ static int listen_event()
 		return errno;
 	}
 
-	DBG("ipsecvivi enter main loop run.\r\n");
+	DBG("ipsecvici enter main loop run.\r\n");
 	g_main_loop_run(main_loop);
 
 	vici_disconnect(conn);
@@ -449,15 +578,14 @@ static int ipsecvici_connect(struct vpn_provider *provider,
 	 */
 	char* conf_name = NULL;
 	char* vpn_name = NULL;
+	int state = IPSEC_INIT_STATE;
 	const char* prov_name = vpn_provider_get_string(provider, "Name");
 	int ret = -1;
 	vici_conn_t* conn;
 	int idx = get_vpn_name_type(prov_name);
 	if (idx == ERR_INVALID) {
-		DBG("ipsecvici wrong vpn name: %s\n", prov_name);
-                vpn_provider_set_state(conns[idx].provider,VPN_PROVIDER_STATE_FAILURE);
-                conns[idx].state = IPSEC_INIT_STATE;
-                ret = -1;
+		DBG("ipsecvici wrong vpn name: %s\n", prov_name ? prov_name : "(nil)");
+		ret = -1;
 		goto rcleannone;
 	}
 	vpn_name = conns[idx].vpn_name;
@@ -471,9 +599,12 @@ static int ipsecvici_connect(struct vpn_provider *provider,
 
 	if (ipaddr == NULL) {
 		fprintf(stderr, "ipsecvici can't get ip address\n");
-                vpn_provider_set_state(conns[idx].provider,VPN_PROVIDER_STATE_FAILURE);
-                conns[idx].state = IPSEC_INIT_STATE;
-                ret = -1;
+		connman_error("ipsecvici can't get ip address\n");
+		vpn_provider_set_state(conns[idx].provider,VPN_PROVIDER_STATE_FAILURE);
+		pthread_mutex_lock(&ipsecvici_conn_mutex);
+		conns[idx].ipsec_state = IPSEC_INIT_STATE;
+		pthread_mutex_unlock(&ipsecvici_conn_mutex);
+		ret = -1;
 		goto rcleannone;
 	}
 	DBG("ipsecvici get ip addr %s\n", ipaddr);
@@ -486,9 +617,12 @@ static int ipsecvici_connect(struct vpn_provider *provider,
 	conn = vici_connect(NULL);
 	if (conn == NULL) {
 		fprintf(stderr, "ipsecvici vici_connect failed\n");
-                vpn_provider_set_state(conns[idx].provider,VPN_PROVIDER_STATE_FAILURE);
-                conns[idx].state = IPSEC_INIT_STATE;
-                ret = -1;
+		connman_error("ipsecvici vici_connect failed\n");
+		vpn_provider_set_state(conns[idx].provider,VPN_PROVIDER_STATE_FAILURE);
+		pthread_mutex_lock(&ipsecvici_conn_mutex);
+		conns[idx].ipsec_state = IPSEC_INIT_STATE;
+		pthread_mutex_unlock(&ipsecvici_conn_mutex);
+		ret = -1;
 		goto rcleanip;
 	}
 
@@ -508,19 +642,29 @@ static int ipsecvici_connect(struct vpn_provider *provider,
 	conns[idx].provider = provider;
 	conns[idx].conn_name = g_strndup(tmp_conn_name, strlen(tmp_conn_name));
 	DBG("ipsecvici get conn_name %s mark_in %s idx %d\n", conns[idx].conn_name,
-			conns[idx].private_data.mark_in, idx);
+			conns[idx].private_data.mark_in ? conns[idx].private_data.mark_in : "(nil)", idx);
 
+	// to restore old status when initiate failed.
+	pthread_mutex_lock(&ipsecvici_conn_mutex);
+	state = conns[idx].conn_state;
+	conns[idx].conn_state = IPSEC_E_CONN_CONNECTING;
+	pthread_mutex_unlock(&ipsecvici_conn_mutex);
 	/*
 	 * start connecting by initiate the corresponding conn name
 	 * same to swanctl --initiate --child conn_name
 	 */
+	DBG("call iniate\n");
 	ret = initiate(conn, conns[idx].conn_name);
 	if (!!ret) {
+		connman_error("ipsecvici initiate failed : old_state=%d\n", state);
 		fprintf(stderr, "ipsecvici initiate failed\n");
-                g_free(conns[idx].conn_name);
-                vpn_provider_set_state(conns[idx].provider,VPN_PROVIDER_STATE_FAILURE);
-                conns[idx].state = IPSEC_INIT_STATE;
-                ret = -1;
+		g_free(conns[idx].conn_name);
+		vpn_provider_set_state(conns[idx].provider,VPN_PROVIDER_STATE_FAILURE);
+		pthread_mutex_lock(&ipsecvici_conn_mutex);
+		conns[idx].ipsec_state = IPSEC_INIT_STATE;
+		conns[idx].conn_state = state; // restore old status.
+		pthread_mutex_unlock(&ipsecvici_conn_mutex);
+		ret = -1;
 	}
 	vici_disconnect(conn);
 rcleanip:
@@ -548,22 +692,40 @@ static void ipsecvici_disconnect(struct vpn_provider *provider)
 	vici_conn_t* conn;
 	int res;
 	const char* prov_name = vpn_provider_get_string(provider, "Name");
+
 	int idx = get_vpn_name_type(prov_name);
 	if (idx == -1) {
+		connman_error("wrong vpn name: %s\n", prov_name ? prov_name : "(nil)");
 		fprintf(stderr, "wrong vpn name: %s\n", prov_name);
 		return;
 	}
+	DBG(" prov name is %s, idx is %d, conn_name is %s\r\n",
+					prov_name, idx, conns[idx].conn_name);
 
+	pthread_mutex_lock(&ipsecvici_conn_mutex);
+	if (IPSEC_E_CONN_DISCONNECTING == conns[idx].conn_state
+			|| IPSEC_E_CONN_DISCONNECTED == conns[idx].conn_state) {
+		connman_error("is under disconnecting, state = %d\n",  conns[idx].conn_state);
+		pthread_mutex_unlock(&ipsecvici_conn_mutex);
+		return;
+	}
+	conns[idx].conn_state = IPSEC_E_CONN_DISCONNECTING;
+	pthread_mutex_unlock(&ipsecvici_conn_mutex);
 	// create a conn object for further vici operations
 	conn = vici_connect(NULL);
 	if (conn == NULL) {
+		connman_error("ipsecvici vici_connect failed\n");
 		fprintf(stderr, "ipsecvici vici_connect failed\n");
+		do_clean_jobs(idx);
+		goto reset_state;
 		return;
 	}
 
 	// terminate connection based on its conn name
 	// same to swanctl --terminate --ike conn_name
+	DBG("before vti_cleanup\n");
 	vti_cleanup(&conns[idx].private_data);
+	DBG("after vti_cleanup\n");
 	res = terminate(conn, conns[idx].conn_name);
 	DBG("disconnect terminate prov name is %s, idx is %d, conn_name is %s\r\n",
 					prov_name, idx, conns[idx].conn_name);
@@ -572,24 +734,55 @@ static void ipsecvici_disconnect(struct vpn_provider *provider)
 	g_free(conns[idx].private_data.local_vips);
 	g_free(conns[idx].private_data.mark_in);
 	g_free(conns[idx].conn_name);
+	conns[idx].private_data.local_host = NULL;
+	conns[idx].private_data.remote_host = NULL;
+	conns[idx].private_data.local_vips = NULL;
+	conns[idx].private_data.mark_in = NULL;
+	conns[idx].conn_name = NULL;
 	if (res != 0) {
 		fprintf(stderr, "ipsecvici terminate failed\n");
-		DBG("terminate failed %s\r\n", strerror(res));
-		vici_disconnect(conn);
-		return;
+		connman_error("%s: ERR : terminate failed %s : but restore status anyway",
+				__func__, strerror(res));
+		/* not return, keep clean status */
 	}
 
 	vici_disconnect(conn);
 
+reset_state:
+	pthread_mutex_lock(&ipsecvici_conn_mutex);
+	conns[idx].ipsec_state = IPSEC_INIT_STATE;
+	conns[idx].conn_state = IPSEC_E_CONN_DISCONNECTED;
+	pthread_mutex_unlock(&ipsecvici_conn_mutex);
 	vpn_provider_set_state(conns[idx].provider, VPN_PROVIDER_STATE_DISCONNECT);
-	conns[idx].state = 0;
 
 	vpn_provider_set_string(provider, "ipsecvici.Password", NULL);
+
+    return;
 }
 
 static int ipsecvici_save(struct vpn_provider *provider, GKeyFile *keyfile)
 {
 	return 0;
+}
+
+static int ipsecvici_is_conn_ready(struct vpn_provider *provider)
+{
+	const char* prov_name = vpn_provider_get_string(provider, "Name");
+
+	int idx = get_vpn_name_type(prov_name);
+	if (idx == -1) {
+		DBG("wrong vpn name: %s\n", prov_name ? prov_name : "(nil)");
+		fprintf(stderr, "wrong vpn name: %s\n", prov_name);
+		return -1;
+	}
+
+	pthread_mutex_lock(&ipsecvici_conn_mutex);
+	if (IPSEC_E_CONN_CONNECTED == conns[idx].conn_state) {
+		pthread_mutex_unlock(&ipsecvici_conn_mutex);
+		return 0;
+	}
+	pthread_mutex_unlock(&ipsecvici_conn_mutex);
+	return 1;
 }
 
 static struct vpn_driver vpn_driver = {
@@ -599,6 +792,7 @@ static struct vpn_driver vpn_driver = {
 	.error_code	= ipsecvici_error_code,
 	.save		= ipsecvici_save,
 	.disconnect	= ipsecvici_disconnect,
+	.is_conn_ready= ipsecvici_is_conn_ready,
 };
 
 static int ipsecvici_init(void)
@@ -620,6 +814,7 @@ static int ipsecvici_init(void)
 	for (i = 0; i < CONN_COUNT; i++) {
 		conns[i].conn_name = NULL;
 	}
+	pthread_mutex_init(&ipsecvici_conn_mutex, NULL);
 
 	vici_init();
 	/*
@@ -636,6 +831,7 @@ static int ipsecvici_init(void)
 
 static void ipsecvici_exit(void)
 {
+	pthread_mutex_destroy(&ipsecvici_conn_mutex);
 	vpn_unregister("ipsecvici");
 	if (listen_thread)
 		g_thread_exit(listen_thread);

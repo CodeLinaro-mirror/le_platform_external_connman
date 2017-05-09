@@ -573,9 +573,15 @@ static int vpn_connect(struct vpn_provider *provider,
 	DBG("%s started with dev %s",
 		vpn_driver_data->provider_driver.name, data->if_name);
 
-	data->state = VPN_STATE_CONNECT;
+	if (NULL != vpn_driver_data->vpn_driver->is_conn_ready
+			&& 0 == vpn_driver_data->vpn_driver->is_conn_ready(provider)) {
+		DBG("vpn connection is ready");
+		return 0;
+	} else {
+		data->state = VPN_STATE_CONNECT;
 
-	return -EINPROGRESS;
+		return -EINPROGRESS;
+	}
 
 exist_err:
 	vpn_provider_set_index(provider, -1);
@@ -591,6 +597,7 @@ static int vpn_probe(struct vpn_provider *provider)
 {
 	return 0;
 }
+
 
 static int vpn_disconnect(struct vpn_provider *provider)
 {
@@ -712,4 +719,26 @@ void vpn_unregister(const char *name)
 
 	if (g_hash_table_size(driver_hash) == 0)
 		g_hash_table_destroy(driver_hash);
+}
+
+int vpn_state_update_after_disconnect(struct vpn_provider *provider)
+{
+	struct vpn_data *data = vpn_provider_get_data(provider);
+
+	DBG("disconnect provider %p:", provider);
+
+	if (!data)
+		return 0;
+
+	if (data->watch != 0) {
+		vpn_provider_unref(provider);
+		vpn_rtnl_remove_watch(data->watch);
+		data->watch = 0;
+	}
+
+	DBG("set disconnect");
+	data->state = VPN_STATE_DISCONNECT;
+	connman_task_stop(data->task);
+
+	return 0;
 }

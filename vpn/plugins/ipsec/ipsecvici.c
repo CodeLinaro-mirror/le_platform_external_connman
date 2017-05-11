@@ -455,7 +455,9 @@ static int ipsecvici_connect(struct vpn_provider *provider,
 	int idx = get_vpn_name_type(prov_name);
 	if (idx == ERR_INVALID) {
 		DBG("ipsecvici wrong vpn name: %s\n", prov_name);
-		goto rcleannone;
+                vpn_provider_set_state(conns[idx].provider,VPN_PROVIDER_STATE_FAILURE);
+                conns[idx].state = IPSEC_INIT_STATE;
+                return -1;
 	}
 	vpn_name = conns[idx].vpn_name;
 	conf_name = vpn_name;
@@ -468,7 +470,9 @@ static int ipsecvici_connect(struct vpn_provider *provider,
 
 	if (ipaddr == NULL) {
 		fprintf(stderr, "ipsecvici can't get ip address\n");
-		goto rcleannone;
+                vpn_provider_set_state(conns[idx].provider,VPN_PROVIDER_STATE_FAILURE);
+                conns[idx].state = IPSEC_INIT_STATE;
+                return -1;
 	}
 	DBG("ipsecvici get ip addr %s\n", ipaddr);
 
@@ -508,11 +512,15 @@ static int ipsecvici_connect(struct vpn_provider *provider,
 	ret = initiate(conn, conns[idx].conn_name);
 	if (!!ret) {
 		fprintf(stderr, "ipsecvici initiate failed\n");
-		goto rcleanall;
+                g_free(conns[idx].conn_name);
+                vpn_provider_set_state(conns[idx].provider,VPN_PROVIDER_STATE_FAILURE);
+                conns[idx].state = IPSEC_INIT_STATE;
+                vici_disconnect(conn);
+                return -1;
 	}
+        DBG("IPSEC initiate complete\n");
 
-rcleanall:
-	vici_disconnect(conn);
+        vici_disconnect(conn);
 rcleanip:
 	free(ipaddr);
 rcleannone:

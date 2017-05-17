@@ -174,6 +174,41 @@ static uint32_t next_block(uint32_t block)
 	return (block & 0xffff0000) | ((next << 8) & 0x0000ff00);
 }
 
+static uint32_t get_specific_free_block(uint32_t specific_block, unsigned int size)
+{
+	struct address_info *info;
+	GSList *list;
+	bool collision;
+
+	/*
+	 * Instead starting always from the 16 bit block, we start
+	 * from the last assigned block. This is a simple optimimazion
+	 * for the case where a lot of blocks have been assigned, e.g.
+	 * the first half of the private IP pool is in use and a new
+	 * we need to find a new block.
+	 *
+	 * To only thing we have to make sure is that we terminated if
+	 * there is no block left.
+	 */
+
+	collision = false;
+	for (list = allocated_blocks; list; list = list->next) {
+		info = list->data;
+
+		if (info->start == specific_block) {
+			connman_error("%s: ERR : block %x is alread be allocated", __func__, specific_block);
+			collision = true;
+			break;
+		}
+	}
+
+	if (!collision) {
+		return specific_block;
+	}
+
+	return 0;
+}
+
 static uint32_t get_free_block(unsigned int size)
 {
 	struct address_info *info;
@@ -341,6 +376,136 @@ void __connman_ippool_deladdr(int index, const char *address,
 
 	allocated_blocks = g_slist_remove(allocated_blocks, info);
 	g_free(info);
+}
+
+static bool is_in_same_subnet(uint32_t start, uint32_t end, uint32_t gateway, uint32_t mask)
+{
+	if ((start & mask) == (end & mask))
+		if ( (start & mask) == (gateway & mask))
+			return true;
+	return false;
+}
+
+struct connman_ippool * __connman_ippool_reserve(int index,
+					const char* start_ip,
+					const char* end_ip,
+					const char* gateway_ip,
+					const char* netmask_ip,
+					ippool_collision_cb_t collision_cb,
+					void *user_data)
+{
+	struct connman_ippool *pool = NULL;
+	struct in_addr inp;
+	uint32_t start, end, mask, gateway;
+	struct address_info *info = NULL;
+	uint32_t specific_block, block;
+
+	DBG("");
+	if (inet_aton(netmask_ip, &inp) == 0)
+		return NULL;
+
+	mask = ntohl(inp.s_addr);
+
+	if (mask != subnet_mask_24) {
+		connman_error("%s: ERR : not in the subnet 24 ", __func__);
+		return NULL;
+	}
+
+	if (inet_aton(gateway_ip, &inp) == 0)
+		return NULL;
+
+	gateway = ntohl(inp.s_addr);
+
+#if 1
+	if (inet_aton(start_ip, &inp) == 0)
+		return NULL;
+
+	start = ntohl(inp.s_addr);
+
+	if (inet_aton(end_ip, &inp) == 0)
+		return NULL;
+
+	end = ntohl(inp.s_addr);
+#else
+	if (inet_aton(start_ip, &inp) == 0)
+		start = gateway + 1;
+	else
+		start = ntohl(inp.s_addr);
+
+	if (inet_aton(end_ip, &inp) == 0)
+		end = (gateway & mask) + 254;
+	else
+		end = ntohl(inp.s_addr);
+#endif
+
+	if (false == is_in_same_subnet(start, end, gateway, mask)) {
+		connman_error("%s: ERR : not in the same subnet", __func__);
+		return NULL;
+	}
+
+	specific_block = start & mask;
+	start = start & ~mask;
+	end = start & ~mask;
+	DBG("start=%ld end=%ld specific_block=%x", start, end, specific_block);
+
+	/*
+	 * The range is at max 255 and we don't support overlapping
+	 * blocks.
+	 */
+	if (start > 254 || end > 254) {
+		connman_error("%s: IP pool does not support pool size larger than 254", __func__);
+		return NULL;
+	}
+
+	block = get_specific_free_block(specific_block, end);
+	if (block == 0) {
+		connman_warn("%s: ERR : Could not find a free IP block", __func__);
+		return NULL;
+	}
+
+	pool = g_try_new0(struct connman_ippool, 1);
+	if (!pool)
+		return NULL;
+
+	info = g_try_new0(struct address_info, 1);
+	if (!info) {
+		g_free(pool);
+		return NULL;
+	}
+
+	info->index = index;
+	info->start = block;
+	info->end = block + end - start;
+
+	pool->refcount = 1;
+	pool->info = info;
+	pool->collision_cb = collision_cb;
+	pool->user_data = user_data;
+
+	info->pool = pool;
+
+	pool->gateway = get_ip(gateway);
+	pool->broadcast = get_ip(info->start + 255);
+	pool->subnet_mask = get_ip(subnet_mask_24);
+	pool->start_ip = get_ip(block + start);
+	pool->end_ip = get_ip(block + end);
+
+	allocated_blocks = g_slist_prepend(allocated_blocks, info);
+
+	DBG("start=%s end=%s gateway=%s broadcast=%s netmask=%s",
+			pool->start_ip, pool->end_ip, pool->gateway, pool->broadcast, pool->subnet_mask);
+
+	return pool;
+}
+
+void __connman_ippool_set_index(struct connman_ippool *pool, int index)
+{
+	if (NULL == pool || NULL == pool->info) {
+		connman_error("%s: ERR : NULL pointer", __func__);
+		return;
+	}
+	pool->info->index = index;
+	return;
 }
 
 struct connman_ippool *__connman_ippool_create(int index,

@@ -60,6 +60,7 @@ struct connman_technology {
 	bool connected;
 
 	bool tethering;
+	bool all_conf_tethering;
 	bool tethering_persistent; /* Tells the save status, needed
 					      * as offline mode might set
 					      * tethering OFF.
@@ -231,6 +232,31 @@ void connman_technology_tethering_notify(struct connman_technology *technology,
 		__connman_tethering_set_disabled();
 }
 
+void connman_technology_tethering_eth_notify(struct connman_technology *technology,
+							bool enabled, struct tether_iface_config* iface_config)
+{
+	connman_info("%s: technology %p enabled %u index %d", __func__, technology, enabled, index);
+
+	if (technology->tethering == enabled && technology->all_conf_tethering == enabled) {
+		connman_warn("%s: WARN : can't do tether job : enabled=%d tethering=%d conf_tethering=%d",
+					__func__, enabled, technology->tethering, technology->all_conf_tethering);
+		return;
+	}
+
+	technology->tethering = enabled;
+
+	tethering_changed(technology);
+
+	if (enabled)
+	{
+		__connman_tethering_eth_set_enabled(iface_config);
+	}
+	else
+	{
+		__connman_tethering_eth_set_disabled(iface_config);
+	}
+}
+
 static int set_tethering(struct connman_technology *technology,
 				bool enabled)
 {
@@ -344,6 +370,19 @@ static struct connman_technology *technology_find(enum connman_service_type type
 	}
 
 	return NULL;
+}
+
+void connman_technology_update_config_tethering(enum connman_service_type type, bool is_tethering)
+{
+	struct connman_technology *technology = NULL;
+
+	if (NULL == (technology = technology_find(type))) {
+		connman_error("%s: ERR : no %d technology", __func__, type);
+		return;
+	}
+	technology->all_conf_tethering = is_tethering;
+
+	return;
 }
 
 bool connman_technology_get_wifi_tethering(const char **ssid,

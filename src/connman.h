@@ -955,9 +955,17 @@ struct connman_ippool *__connman_ippool_ref_debug(struct connman_ippool *pool,
 void __connman_ippool_unref_debug(struct connman_ippool *pool,
 			const char *file, int line, const char *caller);
 
+void __connman_ippool_set_index(struct connman_ippool *pool, int index);
 struct connman_ippool *__connman_ippool_create(int index,
 					unsigned int start,
 					unsigned int range,
+					ippool_collision_cb_t collision_cb,
+					void *user_data);
+struct connman_ippool * __connman_ippool_reserve(int index,
+					const char* start_ip,
+					const char* end_ip,
+					const char* gateway_ip,
+					const char* netmask_ip,
 					ippool_collision_cb_t collision_cb,
 					void *user_data);
 

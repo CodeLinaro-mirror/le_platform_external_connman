@@ -566,6 +566,34 @@ static int ipsecvici_notify(DBusMessage *msg, struct vpn_provider *provider)
 	return VPN_STATE_CONNECT;
 }
 
+void sys_dreg(int index ){
+        char *cmd;
+        cmd = g_strdup("dreg");
+        int result = system(cmd);
+        g_free(cmd);
+        if (result == -1){
+                DBG("DREG failed\n");
+                vpn_provider_set_state(conns[index].provider,VPN_PROVIDER_STATE_FAILURE);
+                return;
+        }
+        else
+                DBG("DREG successful\n");
+        return;
+}
+
+bool secret_load(){
+        char *cmd;
+        cmd = g_strdup("swanctl -s");
+        int result = system(cmd);
+        g_free(cmd);
+        if (result != 0)
+                return FALSE;
+        else{
+                DBG("swanctl -s loaded\n");
+                return TRUE;
+        }
+}
+
 static int ipsecvici_connect(struct vpn_provider *provider,
 			struct connman_task *task, const char *if_name,
 			vpn_provider_connect_cb_t cb, const char *dbus_sender,
@@ -578,6 +606,9 @@ static int ipsecvici_connect(struct vpn_provider *provider,
 	 */
 	char* conf_name = NULL;
 	char* vpn_name = NULL;
+        bool ret1;
+        char* tmp_conn_name = NULL;
+        char* tmp_mark_in = NULL;
 	int state = IPSEC_INIT_STATE;
 	const char* prov_name = vpn_provider_get_string(provider, "Name");
 	int ret = -1;
@@ -635,12 +666,37 @@ static int ipsecvici_connect(struct vpn_provider *provider,
 	 * get mark in from event message not from config file
 	 * still keep the mark_in-config-file-reading function but no more buffer copy
 	 */
-	char* tmp_conn_name = NULL;
-	char* tmp_mark_in = NULL;
+	sys_dreg(idx);
 	load_conns(conn, conf_name, ipaddr, &tmp_conn_name, &tmp_mark_in);
-	load_creds(conn, conf_name);
+	ret1=secret_load();
+        if(ret1==TRUE){
+                DBG("Secret load successful");
+	}
+        else{
+		DBG("Secret load failed");
+                vpn_provider_set_state(conns[idx].provider,VPN_PROVIDER_STATE_FAILURE);
+                pthread_mutex_lock(&ipsecvici_conn_mutex);
+                conns[idx].ipsec_state = IPSEC_INIT_STATE;
+                pthread_mutex_unlock(&ipsecvici_conn_mutex);
+                ret = -1;
+                goto rcleanip;
+
+	}
 	conns[idx].provider = provider;
-	conns[idx].conn_name = g_strndup(tmp_conn_name, strlen(tmp_conn_name));
+	if(tmp_conn_name){
+		DBG("Conn obtained\n");
+                conns[idx].conn_name = g_strndup(tmp_conn_name, strlen(tmp_conn_name));
+	}
+	else{
+		DBG("Conn load error\n");
+                vpn_provider_set_state(conns[idx].provider,VPN_PROVIDER_STATE_FAILURE);
+                pthread_mutex_lock(&ipsecvici_conn_mutex);
+                conns[idx].ipsec_state = IPSEC_INIT_STATE;
+                pthread_mutex_unlock(&ipsecvici_conn_mutex);
+                ret = -1;
+                goto rcleanip;
+
+	}
 	DBG("ipsecvici get conn_name %s mark_in %s idx %d\n", conns[idx].conn_name,
 			conns[idx].private_data.mark_in ? conns[idx].private_data.mark_in : "(nil)", idx);
 

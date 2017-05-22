@@ -8,7 +8,7 @@ BusName=net.connman.vpn
 ExecStart=@sbindir@/connman-vpnd -n
 StandardOutput=null
 ProtectHome=read-only
-ProtectSystem=full
+ProtectSystem=true
 
 [Install]
 WantedBy=multi-user.target

@@ -48,7 +48,7 @@
 static char *default_auto_connect[] = {
 	"wifi",
 	"ethernet",
-	"cellular",
+	//"cellular",
 	NULL
 };
 
@@ -277,15 +277,8 @@ static void parse_config(GKeyFile *config)
 
 	g_clear_error(&error);
 
-	str_list = __connman_config_get_string_list(config, "General",
-			CONF_AUTO_CONNECT, &len, &error);
-
-	if (!error)
-		connman_settings.auto_connect =
-			parse_service_types(str_list, len);
-	else
-		connman_settings.auto_connect =
-			parse_service_types(default_auto_connect, 3);
+	connman_settings.auto_connect =
+		parse_service_types(default_auto_connect, 3);
 
 	g_strfreev(str_list);
 

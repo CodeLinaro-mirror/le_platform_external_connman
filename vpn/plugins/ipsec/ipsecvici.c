@@ -420,7 +420,7 @@ static void list_cb(command_format_options_t *format, char *name, vici_res_t *re
 				}
 				memset(&tips, 0, sizeof(tips));
 				tips.ai_family = AF_UNSPEC;
-				tips.ai_flags = AI_NUMERICHOST;
+				tips.ai_flags = 0;
 
 				err = getaddrinfo(server, NULL, &tips, &pres);
 				if (err) {

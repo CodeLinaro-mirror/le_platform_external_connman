@@ -467,11 +467,67 @@ static void eth_tech_enable_conf_tethering(struct connman_technology *technology
 
 }
 
+static bool all_eth_iface_is_up()
+{
+	GList *list;
+	struct ethernet_data *ethernet;
+	const char* ifname;
+
+	for (list = eth_interface_list; list; list = list->next) {
+		struct tether_iface_config* iface_config = NULL;
+		int index = GPOINTER_TO_INT(list->data);
+		struct connman_device *device =
+			connman_device_find_by_index(index);
+
+		if (device) {
+			ifname = connman_device_get_string(device, "Interface");
+			if (connman_interface_isfiltered_for_tethering(ifname)) {
+				connman_info("%s is ignored in tethering", ifname ? ifname : "nil");
+				continue;
+			}
+			if (NULL == (iface_config = connman_tethering_lookup_eth_iface_config(ifname))) {
+				connman_warn("%s: WARN : %s(%d) is not found in conf file",
+							__func__, ifname ? ifname : "nil", index);
+				continue;
+			}
+            __connman_tethering_update_is_found(iface_config, true);
+			connman_info("%s: found %s(%d)", __func__, ifname, index);
+		} else {
+			char* ifname_from_inet = NULL;
+			ifname_from_inet = connman_inet_ifname(index);
+			if (connman_interface_isfiltered_for_tethering(ifname_from_inet)) {
+				g_free(ifname_from_inet);
+				connman_info("%s is ignored in tethering",
+						ifname_from_inet ? ifname_from_inet : "nil");
+				continue;
+			}
+			if (NULL == (iface_config = connman_tethering_lookup_eth_iface_config(ifname_from_inet))) {
+				g_free(ifname_from_inet);
+				connman_warn("%s: WARN : %s(%d) is not found in conf file",
+							__func__, ifname_from_inet ? ifname_from_inet : "(nil)", index);
+				continue;
+			}
+			__connman_tethering_update_is_found(iface_config, true);
+			connman_info("%s: found %s(%d)", __func__, ifname_from_inet, index);
+			g_free(ifname_from_inet);
+		}
+	}
+
+	if (__connman_tethering_all_eth_iface_is_up())
+		return true;
+	else
+		return false;
+
+}
 static void eth_tech_enable_tethering(struct connman_technology *technology,
 						const char *bridge)
 {
 	if (connman_tethering_has_eth_config()) {
 		connman_info("%s: enable tethering with config", __func__);
+		if (false == all_eth_iface_is_up()) {
+			connman_warn("%s: WARN : not all the configured eth ifaces up", __func__);
+			return;
+		}
 		eth_tech_enable_conf_tethering(technology);
 	} else {
 		connman_info("%s: enable tethering by default", __func__);

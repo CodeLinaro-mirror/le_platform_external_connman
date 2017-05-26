@@ -73,6 +73,7 @@ static struct {
 	bool single_tech;
 	char **tethering_technologies;
 	bool persistent_tethering_mode;
+	bool persistent_tethering_eth_mode;
 	bool enable_6to4;
 	char **tethering_interface_blacklist;
 	char **preferred_cellular;
@@ -89,6 +90,7 @@ static struct {
 	.single_tech = false,
 	.tethering_technologies = NULL,
 	.persistent_tethering_mode = false,
+	.persistent_tethering_eth_mode = false,
 	.enable_6to4 = false,
 	.tethering_interface_blacklist = NULL,
 	.preferred_cellular = NULL,
@@ -106,6 +108,7 @@ static struct {
 #define CONF_SINGLE_TECH                "SingleConnectedTechnology"
 #define CONF_TETHERING_TECHNOLOGIES      "TetheringTechnologies"
 #define CONF_PERSISTENT_TETHERING_MODE  "PersistentTetheringMode"
+#define CONF_PERSISTENT_TETHERING_ETH_MODE "PersistentTetheringEthernetMode"
 #define CONF_ENABLE_6TO4                "Enable6to4"
 #define CONF_BLACKLIST_TETHERING_INTERFACE  "TetheringInterfaceBlacklist"
 #define CONF_PREFERRED_CELLULAR         "PreferredCellular"
@@ -123,6 +126,7 @@ static const char *supported_options[] = {
 	CONF_SINGLE_TECH,
 	CONF_TETHERING_TECHNOLOGIES,
 	CONF_PERSISTENT_TETHERING_MODE,
+	CONF_PERSISTENT_TETHERING_ETH_MODE,
 	CONF_ENABLE_6TO4,
 	CONF_BLACKLIST_TETHERING_INTERFACE,
 	CONF_PREFERRED_CELLULAR,
@@ -363,6 +367,19 @@ static void parse_config(GKeyFile *config)
 	g_clear_error(&error);
 
 	boolean = __connman_config_get_bool(config, "General",
+					CONF_PERSISTENT_TETHERING_ETH_MODE,
+					&error);
+	if (!error)
+		connman_settings.persistent_tethering_eth_mode = boolean;
+
+	if (connman_settings.persistent_tethering_eth_mode) {
+		connman_settings.persistent_tethering_mode = false;
+		connman_warn("%s: WARN : PersistentTetheringMode will become false when PersistentTetheringEthernetMode is true", __func__);
+    }
+
+	g_clear_error(&error);
+
+	boolean = __connman_config_get_bool(config, "General",
 					CONF_ENABLE_6TO4, &error);
 	if (!error)
 		connman_settings.enable_6to4 = boolean;
@@ -555,6 +572,9 @@ bool connman_setting_get_bool(const char *key)
 
 	if (g_str_equal(key, CONF_PERSISTENT_TETHERING_MODE))
 		return connman_settings.persistent_tethering_mode;
+
+	if (g_str_equal(key, CONF_PERSISTENT_TETHERING_ETH_MODE))
+		return connman_settings.persistent_tethering_eth_mode;
 
 	if (g_str_equal(key, CONF_ENABLE_6TO4))
 		return connman_settings.enable_6to4;

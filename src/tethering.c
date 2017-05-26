@@ -107,6 +107,7 @@ struct connman_tether_iface_config {
 	int type;
 	int bridge_index;
 	GDHCPServer* tethering_dhcp_server;
+	bool is_found;
 };
 
 const char *__connman_tethering_get_bridge(void)
@@ -206,6 +207,16 @@ static void dhcp_server_stop(GDHCPServer *server)
 
 	g_dhcp_server_unref(server);
 }
+
+void __connman_tethering_update_is_found(struct connman_tether_iface_config* iface_config, bool found)
+{
+	if (NULL == iface_config) {
+		connman_error("%s: ERR : iface is NULL", __func__);
+		return;
+	}
+	iface_config->is_found = found;
+}
+
 
 static void __connman_tethering_update_index(struct connman_tether_iface_config* iface_config, int index)
 {
@@ -447,6 +458,7 @@ void __connman_tethering_eth_set_disabled(struct connman_tether_iface_config* if
 	}
 
 	if (__sync_fetch_and_sub(&tethering_enabled, 1) < 1) {
+		connman_warn("%s : WARN : tethering_enabled = %d", __func__, tethering_enabled);
 		if (tethering_enabled <= 0) tethering_eth_config_enabled = false;
 		return;
 	}
@@ -471,7 +483,8 @@ void __connman_tethering_eth_set_disabled(struct connman_tether_iface_config* if
 	private_network_secondary_dns = NULL;
 
 	__connman_tethering_update_index(iface_config, -1);
-	DBG("tethering stopped");
+	if (tethering_enabled <= 0) tethering_eth_config_enabled = false;
+	DBG("tethering stopped : config_enabled = %d ", tethering_eth_config_enabled);
 }
 
 void __connman_tethering_set_disabled(void)
@@ -710,7 +723,7 @@ int __connman_private_network_release(const char *path)
 }
 
 static struct connman_tether_iface_config* connman_tethering_lookup_iface_config(
-        struct connman_tether_config* config, const char* ifname)
+		struct connman_tether_config* config, const char* ifname)
 {
 	static GHashTableIter iter;
 	static int len = 0;
@@ -727,6 +740,24 @@ static struct connman_tether_iface_config* connman_tethering_lookup_iface_config
 	}
 
 	return NULL;
+}
+
+bool __connman_tethering_all_eth_iface_is_up()
+{
+	static GHashTableIter iter;
+	gpointer key, value;
+	struct connman_tether_config* config = NULL;
+
+	DBG("");
+	config = g_hash_table_lookup(tether_hash,  CONNMAN_SERVICE_TYPE_ETHERNET);
+	g_hash_table_iter_init(&iter, config->tether_iface_hash);
+	while (g_hash_table_iter_next(&iter, &key, &value)) {
+		struct connman_tether_iface_config *iface_config = value;
+		if (!iface_config->is_found)
+			return false;
+	}
+
+	return true;
 }
 
 struct connman_tether_iface_config* connman_tethering_lookup_eth_iface_config(const char* ifname)
@@ -1085,6 +1116,7 @@ static int load_tether_iface(GKeyFile *keyfile, const char *group,
 	if (!iface_config)
 		return -ENOMEM;
 
+	iface_config->is_found = false;
 	iface_config->bridge_index = -1;
 	iface_config->type = config->type;
 	iface_config->tether_name = g_strdup(group);

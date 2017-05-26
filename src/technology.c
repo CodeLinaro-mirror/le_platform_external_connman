@@ -461,6 +461,14 @@ static void technology_load(struct connman_technology *technology)
 		g_clear_error(&error);
 	}
 
+	if (connman_setting_get_bool("PersistentTetheringEthernetMode")) {
+		if (technology->type == CONNMAN_SERVICE_TYPE_ETHERNET)
+			technology->tethering_persistent = true;
+		else
+			technology->tethering_persistent = false;
+	}
+	connman_info("%s: type=%d persist=%d", __func__, technology->type, technology->tethering_persistent);
+
 	if (need_saving)
 		technology_save(technology);
 
@@ -714,7 +722,9 @@ static void enable_tethering(struct connman_technology *technology)
 	int ret;
 
 	if (!connman_setting_get_bool("PersistentTetheringMode"))
-		return;
+		if (!(connman_setting_get_bool("PersistentTetheringEthernetMode") &&
+			technology->type == CONNMAN_SERVICE_TYPE_ETHERNET))
+			return;
 
 	ret = set_tethering(technology, true);
 	if (ret < 0 && ret != -EALREADY)
@@ -771,8 +781,10 @@ static int technology_enable(struct connman_technology *technology)
 	if (technology->pending_reply)
 		return -EBUSY;
 
-	if (connman_setting_get_bool("PersistentTetheringMode")	&&
-					technology->tethering)
+	if (connman_setting_get_bool("PersistentTetheringEthernetMode") &&
+		technology->type == CONNMAN_SERVICE_TYPE_ETHERNET)
+		set_tethering(technology, true);
+	if (connman_setting_get_bool("PersistentTetheringMode") && technology->tethering)
 		set_tethering(technology, true);
 
 	if (technology->rfkill_driven)

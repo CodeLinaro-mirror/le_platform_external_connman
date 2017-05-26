@@ -127,8 +127,8 @@ enum vpn_index_t {
 typedef enum vpn_index_t vpn_index_t;
 
 /*
- * if contains  NAD0 return	0
- * 		NAD1		1
+ * if contains	NAD0 return	0
+ *		NAD1		1
  *		NAD2		2
  *		ethernet	3
  *		wifi		4
@@ -568,32 +568,35 @@ static int ipsecvici_notify(DBusMessage *msg, struct vpn_provider *provider)
 	return VPN_STATE_CONNECT;
 }
 
-void sys_dreg(int index ){
-        char *cmd;
-        cmd = g_strdup("dreg");
-        int result = system(cmd);
-        g_free(cmd);
-        if (result == -1){
-                DBG("DREG failed\n");
-                vpn_provider_set_state(conns[index].provider,VPN_PROVIDER_STATE_FAILURE);
-                return;
-        }
-        else
-                DBG("DREG successful\n");
-        return;
+void sys_dreg(int index)
+{
+	char *cmd;
+	cmd = g_strdup("dreg");
+	int result = system(cmd);
+	g_free(cmd);
+	if (result == -1) {
+		DBG("DREG failed\n");
+	}
+	else if (WEXITSTATUS(result) == 127)
+		printf("That shell command is not found");
+	else
+		DBG("DREG successful\n");
+	return;
 }
 
-bool secret_load(){
-        char *cmd;
-        cmd = g_strdup("swanctl -s");
-        int result = system(cmd);
-        g_free(cmd);
-        if (result != 0)
-                return FALSE;
-        else{
-                DBG("swanctl -s loaded\n");
-                return TRUE;
-        }
+
+bool secret_load()
+{
+	char *cmd;
+	cmd = g_strdup("swanctl -s");
+	int result = system(cmd);
+	g_free(cmd);
+	if (result != 0)
+		return FALSE;
+	else {
+		DBG("swanctl -s loaded\n");
+		return TRUE;
+	}
 }
 
 static int ipsecvici_connect(struct vpn_provider *provider,
@@ -608,9 +611,9 @@ static int ipsecvici_connect(struct vpn_provider *provider,
 	 */
 	char* conf_name = NULL;
 	char* vpn_name = NULL;
-        bool ret1;
-        char* tmp_conn_name = NULL;
-        char* tmp_mark_in = NULL;
+	bool ret1;
+	char* tmp_conn_name = NULL;
+	char* tmp_mark_in = NULL;
 	char* tmp_child_name = NULL;
 	int state = IPSEC_INIT_STATE;
 	const char* prov_name = vpn_provider_get_string(provider, "Name");
@@ -629,7 +632,7 @@ static int ipsecvici_connect(struct vpn_provider *provider,
 	conns[idx].provider = provider;
 	// get current IP addr
 	char* ipaddr = find_ipaddress_by_service_keyname(vpn_name,
-			                 conns[idx].provider);
+					 conns[idx].provider);
 
 	if (ipaddr == NULL) {
 		fprintf(stderr, "ipsecvici can't get ip address\n");
@@ -672,34 +675,33 @@ static int ipsecvici_connect(struct vpn_provider *provider,
 	sys_dreg(idx);
 	load_conns(conn, conf_name, ipaddr, &tmp_conn_name, &tmp_child_name,
 			&tmp_mark_in);
-	ret1=secret_load();
-        if(ret1==TRUE){
-                DBG("Secret load successful");
+	ret1 = secret_load();
+	if (ret1 == TRUE) {
+		DBG("Secret load successful");
 	}
-        else{
+	else {
 		DBG("Secret load failed");
-                vpn_provider_set_state(conns[idx].provider,VPN_PROVIDER_STATE_FAILURE);
-                pthread_mutex_lock(&ipsecvici_conn_mutex);
-                conns[idx].ipsec_state = IPSEC_INIT_STATE;
-                pthread_mutex_unlock(&ipsecvici_conn_mutex);
-                ret = -1;
-                goto rcleanip;
-
+		vpn_provider_set_state(conns[idx].provider,VPN_PROVIDER_STATE_FAILURE);
+		pthread_mutex_lock(&ipsecvici_conn_mutex);
+		conns[idx].ipsec_state = IPSEC_INIT_STATE;
+		pthread_mutex_unlock(&ipsecvici_conn_mutex);
+		ret = -1;
+		goto rcleanip;
 	}
 	conns[idx].provider = provider;
-	if(tmp_conn_name && tmp_child_name){
+	if (tmp_conn_name && tmp_child_name) {
 		DBG("Conn obtained\n");
-                conns[idx].conn_name = g_strndup(tmp_conn_name, strlen(tmp_conn_name));
+		conns[idx].conn_name = g_strndup(tmp_conn_name, strlen(tmp_conn_name));
 		conns[idx].child_name= g_strndup(tmp_child_name, strlen(tmp_child_name));
 	}
-	else{
+	else {
 		DBG("Conn load error\n");
-                vpn_provider_set_state(conns[idx].provider,VPN_PROVIDER_STATE_FAILURE);
-                pthread_mutex_lock(&ipsecvici_conn_mutex);
-                conns[idx].ipsec_state = IPSEC_INIT_STATE;
-                pthread_mutex_unlock(&ipsecvici_conn_mutex);
-                ret = -1;
-                goto rcleanip;
+		vpn_provider_set_state(conns[idx].provider,VPN_PROVIDER_STATE_FAILURE);
+		pthread_mutex_lock(&ipsecvici_conn_mutex);
+		conns[idx].ipsec_state = IPSEC_INIT_STATE;
+		pthread_mutex_unlock(&ipsecvici_conn_mutex);
+		ret = -1;
+		goto rcleanip;
 
 	}
 	DBG("ipsecvici get conn_name %s child_name %s mark_in %s idx %d\n",

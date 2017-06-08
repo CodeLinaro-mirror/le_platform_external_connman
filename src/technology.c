@@ -385,6 +385,31 @@ void connman_technology_update_config_tethering(enum connman_service_type type, 
 	return;
 }
 
+static bool is_non_eth_technology_tethered()
+{
+	GSList *list;
+
+	for (list = technology_list; list; list = list->next) {
+		struct connman_technology *technology = list->data;
+
+		if (CONNMAN_SERVICE_TYPE_ETHERNET != technology->type && true == technology->tethering)
+			return true;
+	}
+
+	return false;
+}
+
+static bool is_technology_tethered(enum connman_service_type type)
+{
+	struct connman_technology* technology = NULL;
+
+	technology = technology_find(type);
+	if (NULL != technology && true == technology->tethering)
+			return true;
+
+	return false;
+}
+
 bool connman_technology_get_wifi_tethering(const char **ssid,
 							const char **psk)
 {
@@ -936,6 +961,23 @@ static DBusMessage *set_property(DBusConnection *conn,
 				return __connman_error_already_disabled(msg);
 			else
 				return __connman_error_already_enabled(msg);
+		}
+
+		// Alternative judgement for specific Ethernet Tethering (two tether interfaces).
+		if (connman_tethering_has_eth_config() && true == tethering) {
+			if (technology->type == CONNMAN_SERVICE_TYPE_ETHERNET) {
+				connman_info("%s : enable ethernet tethering with conf", __func__);
+				if (is_non_eth_technology_tethered()) {
+					connman_error("%s: ERR : other technology is already tethered ", __func__);
+					return __connman_error_not_supported(msg);
+				}
+			} else {
+				connman_info("%s : enable other tech tethering with conf", __func__);
+				if (is_technology_tethered(CONNMAN_SERVICE_TYPE_ETHERNET)) {
+					connman_error("%s: ERR : ethernet is already tethered ", __func__);
+					return __connman_error_not_supported(msg);
+				}
+			}
 		}
 
 		err = set_tethering(technology, tethering);

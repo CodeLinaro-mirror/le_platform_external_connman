@@ -616,6 +616,7 @@ static int ipsecvici_connect(struct vpn_provider *provider,
 	char* tmp_mark_in = NULL;
 	char* tmp_child_name = NULL;
 	int state = IPSEC_INIT_STATE;
+	int res;
 	const char* prov_name = vpn_provider_get_string(provider, "Name");
 	int ret = -1;
 	vici_conn_t* conn;
@@ -720,8 +721,10 @@ static int ipsecvici_connect(struct vpn_provider *provider,
 	DBG("call initiate\n");
 	ret = initiate(conn, conns[idx].child_name);
 	if (!!ret) {
-		connman_error("ipsecvici initiate failed : old_state=%d\n", state);
-		fprintf(stderr, "ipsecvici initiate failed\n");
+		connman_error("ipsecvici initiate failed : old_state=%d, ret=%d\n",
+				state, ret);
+		res = terminate(conn, conns[idx].conn_name);
+		connman_error("ipsecvici terminate res = %d\n", res);
 		g_free(conns[idx].conn_name);
 		g_free(conns[idx].child_name);
 		conns[idx].conn_name = NULL;
@@ -729,7 +732,7 @@ static int ipsecvici_connect(struct vpn_provider *provider,
 		vpn_provider_set_state(conns[idx].provider,VPN_PROVIDER_STATE_FAILURE);
 		pthread_mutex_lock(&ipsecvici_conn_mutex);
 		conns[idx].ipsec_state = IPSEC_INIT_STATE;
-		conns[idx].conn_state = state; // restore old status.
+		conns[idx].conn_state = IPSEC_E_CONN_DISCONNECTED;
 		pthread_mutex_unlock(&ipsecvici_conn_mutex);
 		ret = -1;
 	}

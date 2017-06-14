@@ -346,6 +346,25 @@ int __connman_firewall_add_rule(struct firewall_context *ctx,
 	return rule->id;
 }
 
+int __connman_firewall_remove_all_rule(struct firewall_context *ctx)
+{
+	struct fw_rule *rule;
+	GList *list;
+	int err = -ENOENT;
+
+	for (list = g_list_last(ctx->rules); list;
+			list = g_list_previous(list)) {
+		rule = list->data;
+
+		ctx->rules = g_list_remove(ctx->rules, rule);
+		cleanup_fw_rule(rule);
+		err = 0;
+	}
+
+	return err;
+}
+
+
 int __connman_firewall_remove_rule(struct firewall_context *ctx, int id)
 {
 	struct fw_rule *rule;

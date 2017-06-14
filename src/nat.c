@@ -69,6 +69,7 @@ static int enable_nat(struct connman_nat *nat)
 	if (!nat->interface)
 		return 0;
 
+	DBG("enable interface %s", nat->interface);
 	/* Enable masquerading */
 	cmd = g_strdup_printf("-s %s/%d -o %s -j MASQUERADE",
 					nat->address,
@@ -89,8 +90,10 @@ static void disable_nat(struct connman_nat *nat)
 	if (!nat->interface)
 		return;
 
+	DBG("disable interface %s", nat->interface);
 	/* Disable masquerading */
 	__connman_firewall_disable(nat->fw);
+	__connman_firewall_remove_all_rule(nat->fw);
 }
 
 int __connman_nat_enable(const char *name, const char *address,
@@ -160,6 +163,8 @@ static void update_default_interface(struct connman_service *service)
 
 	DBG("interface %s", interface);
 
+	enable_ip_forward(false);
+
 	g_free(default_interface);
 	default_interface = interface;
 
@@ -174,6 +179,12 @@ static void update_default_interface(struct connman_service *service)
 		if (err < 0)
 			DBG("Failed to enable nat for %s", name);
 	}
+
+	if (interface) {
+		connman_info("enable ip_forward");
+		enable_ip_forward(true);
+	}
+
 }
 
 static void shutdown_nat(gpointer key, gpointer value, gpointer user_data)

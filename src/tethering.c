@@ -39,6 +39,8 @@
 #include <netinet/in.h>
 #include <linux/if_bridge.h>
 
+#include <stdlib.h>
+
 #include "connman.h"
 
 #include <gdhcp/gdhcp.h>
@@ -245,6 +247,7 @@ void __connman_tethering_eth_set_enabled(struct connman_tether_iface_config* ifa
 {
 	int index;
 	int err;
+	char *cmd;
 	const char *gateway;
 	const char *broadcast;
 	const char *subnet_mask;
@@ -336,6 +339,26 @@ void __connman_tethering_eth_set_enabled(struct connman_tether_iface_config* ifa
 	}
 	tethering_eth_config_enabled = true;
 	__connman_tethering_update_index(iface_config, index);
+
+
+	/* Add "iptables -t filter -A FORWARD -i <tether1/2> -p tcp -m state --state INVALID -j DROP" */
+
+	/* Delete first and add back */
+
+	cmd = g_strdup_printf("iptables -t filter -D FORWARD -i %s -p tcp -m state --state INVALID -j DROP -w",
+							bridge_name);
+
+	system(cmd);
+
+	g_free(cmd);
+
+
+	cmd = g_strdup_printf("iptables -t filter -A FORWARD -i %s -p tcp -m state --state INVALID -j DROP -w",
+							bridge_name);
+
+	system(cmd);
+
+	g_free(cmd);
 
 	DBG("tethering started");
 }
@@ -449,6 +472,7 @@ void __connman_tethering_set_enabled(void)
 void __connman_tethering_eth_set_disabled(struct connman_tether_iface_config* iface_config)
 {
 	int index;
+	char *cmd;
 
 	DBG("disabled %d", tethering_enabled - 1);
 
@@ -483,6 +507,17 @@ void __connman_tethering_eth_set_disabled(struct connman_tether_iface_config* if
 	private_network_secondary_dns = NULL;
 
 	__connman_tethering_update_index(iface_config, -1);
+
+	/* Disable "iptables -t filter -A FORWARD -i <tether1/2> -p tcp -m state --state INVALID -j DROP" */
+
+	cmd = g_strdup_printf("iptables -t filter -D FORWARD -i %s -p tcp -m state --state INVALID -j DROP -w",
+							iface_config->tether_name);
+
+	system(cmd);
+
+	g_free(cmd);
+
+
 	if (tethering_enabled <= 0) tethering_eth_config_enabled = false;
 	DBG("tethering stopped : config_enabled = %d ", tethering_eth_config_enabled);
 }

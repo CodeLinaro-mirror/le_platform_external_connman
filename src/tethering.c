@@ -375,6 +375,7 @@ void __connman_tethering_set_enabled(void)
 	const char *dns;
 	unsigned char prefixlen;
 	char **ns;
+	char *cmd;
 
 	DBG("enabled %d", tethering_enabled + 1);
 
@@ -466,6 +467,13 @@ void __connman_tethering_set_enabled(void)
 		DBG("Cannot setup IPv6 prefix delegation %d/%s", err,
 			strerror(-err));
 
+	cmd = g_strdup_printf("iptables -t filter -D FORWARD -i %s -p tcp -m state --state INVALID -j DROP -w",
+						BRIDGE_NAME);
+	system(cmd);
+	g_free(cmd);
+	cmd = g_strdup_printf("iptables -t filter -A FORWARD -i %s -p tcp -m state --state INVALID -j DROP -w",						BRIDGE_NAME);
+	system(cmd);
+	g_free(cmd);
 	DBG("tethering started");
 }
 
@@ -525,6 +533,7 @@ void __connman_tethering_eth_set_disabled(struct connman_tether_iface_config* if
 void __connman_tethering_set_disabled(void)
 {
 	int index;
+	char *cmd;
 
 	DBG("enabled %d", tethering_enabled - 1);
 
@@ -553,6 +562,9 @@ void __connman_tethering_set_disabled(void)
 	g_free(private_network_secondary_dns);
 	private_network_secondary_dns = NULL;
 
+	cmd = g_strdup_printf("iptables -t filter -D FORWARD -i %s -p tcp -m state --state INVALID -j DROP -w",				BRIDGE_NAME);
+	system(cmd);
+	g_free(cmd);
 	DBG("tethering stopped");
 }
 

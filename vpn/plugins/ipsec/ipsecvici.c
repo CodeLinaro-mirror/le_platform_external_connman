@@ -25,11 +25,8 @@
 #include <string.h>
 #include <errno.h>
 #include <unistd.h>
-#include <sys/types.h>
 #include <sys/stat.h>
 #include <fcntl.h>
-#include <sys/socket.h>
-#include <netdb.h>
 
 #include <stdio.h>
 #include <net/if.h>
@@ -62,6 +59,7 @@
 #include "getaddr.h"
 #include "vti_setup.h"
 #include "pthread.h"
+#include "fqdn_resolver.h"
 #define ARRAY_SIZE(a) (sizeof(a)/sizeof(a[0]))
 
 
@@ -329,7 +327,8 @@ static bool do_clean_jobs(int index)
 	conns[index].private_data.mark_in = NULL;
 	conns[index].conn_name = NULL;
 	conns[index].child_name = NULL;
-
+	fqdn_conn_delete(conns[index].provider);
+	fqdn_remote_ip_discard(conns[index].provider);
 	return ret;
 }
 
@@ -372,10 +371,8 @@ static void list_cb(command_format_options_t *format, char *name, vici_res_t *re
 	int new_server_state[CONN_COUNT] = {IPSEC_INIT_STATE};
 	int action[CONN_COUNT] = {IPSEC_E_ACTION_NO_CHANGE};
 	int err = 0, index = 0;
-	struct addrinfo tips, *pres;
-	struct connman_ipaddress *ipaddr = NULL;
-	char* server;
-
+	bool ret;
+	char *remote_ip = NULL;
 	DBG("event name: %s happens\n", name);
 
 	get_ipsec_server_state(old_server_state);
@@ -401,7 +398,16 @@ static void list_cb(command_format_options_t *format, char *name, vici_res_t *re
 			if (conns[index].conn_state == IPSEC_E_CONN_CONNECTING) {
 				/* vti setup */
 				DBG( "do vti jobs\n");
-				vti_setup(&conns[index].private_data); //vti setup here
+				ret = vti_setup(&conns[index].private_data); //vti setup here
+				if(ret==FALSE){
+					conns[index].ipsec_state = IPSEC_INIT_STATE;
+					conns[index].conn_state = IPSEC_E_CONN_DISCONNECTED;
+                                        vpn_provider_set_state(conns[index].provider,
+                                                         VPN_PROVIDER_STATE_FAILURE);
+                                        pthread_mutex_unlock(&ipsecvici_conn_mutex);
+                                        goto out;
+
+                                }
 				/*
 				 * The setting of provider ipaddr does not make much sense
 				 * for ipsec tunnels because we do not have any tunnel device
@@ -410,48 +416,37 @@ static void list_cb(command_format_options_t *format, char *name, vici_res_t *re
 				 */
 				vpn_set_ifname(conns[index].provider,
 						conns[index].private_data.vpn_name);
-				server = vpn_provider_get_string(conns[index].provider, "Host");
-				if (!server) {
-					connman_error("%s: ERR : server is not exist", __func__);
+				remote_ip = fqdn_get_remote_ip(conns[index].provider);
+				if (remote_ip == NULL) {
+                                        conns[index].ipsec_state = IPSEC_INIT_STATE;
+				        conns[index].conn_state = IPSEC_E_CONN_DISCONNECTED;
 					vpn_provider_set_state(conns[index].provider,
-							VPN_PROVIDER_STATE_FAILURE);
+                                                               VPN_PROVIDER_STATE_FAILURE);
 					pthread_mutex_unlock(&ipsecvici_conn_mutex);
 					goto out;
-				}
-				memset(&tips, 0, sizeof(tips));
-				tips.ai_family = AF_UNSPEC;
-				tips.ai_flags = 0;
-
-				err = getaddrinfo(server, NULL, &tips, &pres);
-				if (err) {
-					connman_error("%s: ERR : addrinfo is not exist", __func__);
-					vpn_provider_set_state(conns[index].provider,
-							VPN_PROVIDER_STATE_FAILURE);
-					pthread_mutex_unlock(&ipsecvici_conn_mutex);
-					goto out;
-				}
-
-				ipaddr = connman_ipaddress_alloc(pres->ai_family);
-				DBG("Local up addr %s\n",server);
-				switch (pres->ai_family) {
+                                }
+				DBG("Server addr %s\n",remote_ip);
+				int ai_family = get_af_family();
+				DBG("Address family %d\n",ai_family);
+				switch (ai_family) {
 					case AF_INET:
-						connman_ipaddress_set_ipv4(ipaddr, conns[index].private_data.local_vips, NULL, server);
+						connman_ipaddress_set_ipv4(ipaddr_connman, conns[index].private_data.local_vips, NULL, remote_ip);
 						break;
 					case AF_INET6:
-						connman_ipaddress_set_ipv6(ipaddr, server, 128, server);
+						connman_ipaddress_set_ipv6(ipaddr_connman, remote_ip, 128, remote_ip);
 						break;
 					default:
 						DBG("not supported network family %d",
-								pres->ai_family);
-						freeaddrinfo(pres);
+								ai_family);
+						conns[index].ipsec_state = IPSEC_INIT_STATE;
+						conns[index].conn_state = IPSEC_E_CONN_DISCONNECTED;
 						vpn_provider_set_state(conns[index].provider,
 								VPN_PROVIDER_STATE_FAILURE);
 						pthread_mutex_unlock(&ipsecvici_conn_mutex);
 						goto out;
 				}
 
-				vpn_provider_set_ipaddress(conns[index].provider, ipaddr);
-				freeaddrinfo(pres);
+				vpn_provider_set_ipaddress(conns[index].provider, ipaddr_connman);
 
 				/*
 				 * Set the provider state properly, otherwise service will disconnect
@@ -459,6 +454,7 @@ static void list_cb(command_format_options_t *format, char *name, vici_res_t *re
 				 */
 				conns[index].conn_state = IPSEC_E_CONN_CONNECTED;
 				vpn_provider_set_state(conns[index].provider, VPN_PROVIDER_STATE_READY);
+				fqdn_conn_add(conns[index].provider);
 				/* vpn_notify_from_plugins(conns[index].provider, &state); */
 			}
 			pthread_mutex_unlock(&ipsecvici_conn_mutex);
@@ -617,6 +613,7 @@ static int ipsecvici_connect(struct vpn_provider *provider,
 	char* tmp_child_name = NULL;
 	int state = IPSEC_INIT_STATE;
 	int res;
+	char *remote_ip = NULL;
 	const char* prov_name = vpn_provider_get_string(provider, "Name");
 	int ret = -1;
 	vici_conn_t* conn;
@@ -647,6 +644,22 @@ static int ipsecvici_connect(struct vpn_provider *provider,
 	}
 	DBG("ipsecvici get ip addr %s\n", ipaddr);
 
+	bool ret_fqdn = fqdn_resolver_start(conns[idx].provider);
+	if(ret_fqdn == TRUE){
+		remote_ip = fqdn_get_remote_ip(conns[idx].provider);
+                if (remote_ip == NULL) {
+                connman_error("ipsecvici can't get remote ip address\n");
+		vpn_provider_set_state(conns[idx].provider,VPN_PROVIDER_STATE_FAILURE);
+		ret = -1;
+		goto rcleannone;
+                }
+		DBG("Remote ip = %s",remote_ip);
+	}
+	else{
+                ret = -1;
+                goto rcleannone;
+	}
+
 	/*
 	 * create a conn object for further vici operations
 	 * for win32, vici_connect default link to URI "tcp://127.0.0.1:6543"
@@ -674,7 +687,7 @@ static int ipsecvici_connect(struct vpn_provider *provider,
 	 * still keep the mark_in-config-file-reading function but no more buffer copy
 	 */
 	sys_dreg(idx);
-	load_conns(conn, conf_name, ipaddr, &tmp_conn_name, &tmp_child_name,
+	load_conns(conn, conf_name, ipaddr,remote_ip, &tmp_conn_name, &tmp_child_name,
 			&tmp_mark_in);
 	ret1 = secret_load();
 	if (ret1 == TRUE) {
@@ -761,6 +774,7 @@ static void ipsecvici_disconnect(struct vpn_provider *provider)
 	// find the corresponding conn
 	vici_conn_t* conn;
 	int res;
+	bool ret;
 	const char* prov_name = vpn_provider_get_string(provider, "Name");
 
 	int idx = get_vpn_name_type(prov_name);
@@ -788,13 +802,15 @@ static void ipsecvici_disconnect(struct vpn_provider *provider)
 		fprintf(stderr, "ipsecvici vici_connect failed\n");
 		do_clean_jobs(idx);
 		goto reset_state;
-		return;
 	}
 
 	// terminate connection based on its conn name
 	// same to swanctl --terminate --ike conn_name
 	DBG("before vti_cleanup\n");
-	vti_cleanup(&conns[idx].private_data);
+	ret = vti_cleanup(&conns[idx].private_data);
+	if(ret == FALSE){
+                goto reset_state;
+        }
 	DBG("after vti_cleanup\n");
 	res = terminate(conn, conns[idx].conn_name);
 	DBG("disconnect terminate prov name is %s, idx is %d, conn_name is %s\r\n",
@@ -817,7 +833,6 @@ static void ipsecvici_disconnect(struct vpn_provider *provider)
 				__func__, strerror(res));
 		/* not return, keep clean status */
 	}
-
 	vici_disconnect(conn);
 
 reset_state:
@@ -826,7 +841,8 @@ reset_state:
 	conns[idx].conn_state = IPSEC_E_CONN_DISCONNECTED;
 	pthread_mutex_unlock(&ipsecvici_conn_mutex);
 	vpn_provider_set_state(conns[idx].provider, VPN_PROVIDER_STATE_DISCONNECT);
-
+	fqdn_conn_delete(conns[idx].provider);
+ 	fqdn_remote_ip_discard(conns[idx].provider);
 	vpn_provider_set_string(provider, "ipsecvici.Password", NULL);
 
     return;
@@ -888,7 +904,11 @@ static int ipsecvici_init(void)
 		conns[i].child_name = NULL;
 	}
 	pthread_mutex_init(&ipsecvici_conn_mutex, NULL);
-
+	conn_tracker = g_hash_table_new(g_str_hash,g_str_equal);
+	if(conn_tracker)
+		DBG("Hash table created\n");
+	else
+		DBG("Hash table NULL\n");
 	vici_init();
 	/*
 	 * create a thread for notification

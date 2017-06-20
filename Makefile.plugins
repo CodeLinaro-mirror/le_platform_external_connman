@@ -162,14 +162,16 @@ builtin_vpn_modules += ipsecvici
 builtin_vpn_sources += vpn/plugins/ipsec/ipsecvici.c
 builtin_vpn_source = vpn/plugins/vpn.c vpn/plugins/vpn.h \
 		vpn/plugins/ipsec/getaddr.h vpn/plugins/ipsec/getaddr.c \
-		vpn/plugins/ipsec/vti_setup.h vpn/plugins/ipsec/vti_setup.c
+		vpn/plugins/ipsec/vti_setup.h vpn/plugins/ipsec/vti_setup.c \
+		vpn/plugins/ipsec/fqdn_resolver.h vpn/plugins/ipsec/fqdn_resolver.c
 builtin_vpn_cflags += -DIPSECVICI=\"@IPSECVICI@\"
 else
 vpn_plugin_LTLIBRARIES += vpn/plugins/ipsecvici.la
 vpn_plugin_objects += $(plugins_ipsecvici_la_OBJECTS)
 vpn_plugins_ipsecvici_la_SOURCES = vpn/plugins/vpn.h vpn/plugins/vpn.c vpn/plugins/ipsec/ipsecvici.c \
 		vpn/plugins/ipsec/getaddr.h vpn/plugins/ipsec/getaddr.c \
-		vpn/plugins/ipsec/vti_setup.h vpn/plugins/ipsec/vti_setup.c
+		vpn/plugins/ipsec/vti_setup.h vpn/plugins/ipsec/vti_setup.c \
+		vpn/plugins/ipsec/fqdn_resolver.h vpn/plugins/ipsec/fqdn_resolver.c
 vpn_plugins_ipsecvici_la_CFLAGS = $(plugin_cflags) -DIPSECVICI=\"@IPSECVICI@\" \
 					-DVPN_STATEDIR=\""$(vpn_statedir)"\" \
 					-DSCRIPTDIR=\""$(build_scriptdir)"\"
@@ -290,3 +292,4 @@ if POLKIT
 	$(AM_V_GEN)cp $< $@
 endif
 endif
+

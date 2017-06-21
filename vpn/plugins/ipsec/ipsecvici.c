@@ -687,8 +687,18 @@ static int ipsecvici_connect(struct vpn_provider *provider,
 	 * still keep the mark_in-config-file-reading function but no more buffer copy
 	 */
 	sys_dreg(idx);
-	load_conns(conn, conf_name, ipaddr,remote_ip, &tmp_conn_name, &tmp_child_name,
+	ret = load_conns(conn, conf_name, ipaddr,remote_ip, &tmp_conn_name, &tmp_child_name,
 			&tmp_mark_in);
+	if (!!ret) {
+		connman_error("ipsecvici load_conns failed : ret=%d\n", ret);
+		vpn_provider_set_state(conns[idx].provider,VPN_PROVIDER_STATE_FAILURE);
+		pthread_mutex_lock(&ipsecvici_conn_mutex);
+		conns[idx].ipsec_state = IPSEC_INIT_STATE;
+		pthread_mutex_unlock(&ipsecvici_conn_mutex);
+		ret = -1;
+		goto rcleanip;
+	}
+
 	ret1 = secret_load();
 	if (ret1 == TRUE) {
 		DBG("Secret load successful");

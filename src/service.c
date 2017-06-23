@@ -125,6 +125,9 @@ struct connman_service {
 	bool hidden_service;
 	char *config_file;
 	char *config_entry;
+
+	int permanent;
+	int throttled_time;
 };
 
 static bool allow_property_changed(struct connman_service *service);
@@ -2341,6 +2344,15 @@ static void append_properties(DBusMessageIter *dict, dbus_bool_t limited,
 	if (service->name)
 		connman_dbus_dict_append_basic(dict, "Name",
 					DBUS_TYPE_STRING, &service->name);
+
+	if (service->permanent >= 0)
+		connman_dbus_dict_append_basic(dict, "Permanent",
+				DBUS_TYPE_INT32, &service->permanent);
+
+	if (service->throttled_time >= 0)
+		connman_dbus_dict_append_basic(dict, "ThrottledTime",
+				DBUS_TYPE_INT32, &service->throttled_time);
+
 
 	switch (service->type) {
 	case CONNMAN_SERVICE_TYPE_UNKNOWN:
@@ -4658,6 +4670,9 @@ static void service_initialize(struct connman_service *service)
 	service->provider = NULL;
 
 	service->wps = false;
+
+	service->permanent = 0;
+	service->throttled_time = 0;
 }
 
 /**
@@ -7103,6 +7118,33 @@ __connman_service_create_from_provider(struct connman_provider *provider)
 	return service;
 }
 
+void connman_service_permanent_failure_changed(
+		struct connman_service *service, int permanent)
+{
+	DBG("permanent: %d", permanent);
+
+	service->permanent = permanent;
+	if (permanent >= 0) {
+		connman_dbus_property_changed_basic(service->path,
+					CONNMAN_SERVICE_INTERFACE, "Permanent",
+					DBUS_TYPE_INT32, &permanent);
+	}
+}
+
+void connman_service_throttled_time_changed(
+		struct connman_service *service, int throttled_time)
+{
+	DBG("throttled_time: %d", throttled_time);
+
+	service->throttled_time = throttled_time;
+	if (throttled_time >= 0) {
+		connman_dbus_property_changed_basic(service->path,
+					CONNMAN_SERVICE_INTERFACE, "ThrottledTime",
+					DBUS_TYPE_INT32, &throttled_time);
+	}
+}
+
+
 static void remove_unprovisioned_services(void)
 {
 	gchar **services;
@@ -7261,3 +7303,5 @@ void __connman_service_cleanup(void)
 
 	dbus_connection_unref(connection);
 }
+
+

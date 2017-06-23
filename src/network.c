@@ -1277,6 +1277,7 @@ void connman_network_set_ipv6_method(struct connman_network *network,
 	__connman_ipconfig_set_method(ipconfig, method);
 }
 
+
 void connman_network_set_error(struct connman_network *network,
 					enum connman_network_error error)
 {
@@ -1301,6 +1302,7 @@ void connman_network_set_error(struct connman_network *network,
 
 	__connman_network_disconnect(network);
 }
+
 
 /**
  * connman_network_set_connected:
@@ -1333,6 +1335,7 @@ int connman_network_set_connected(struct connman_network *network,
 
 	return 0;
 }
+
 
 /**
  * connman_network_get_connected:
@@ -2032,6 +2035,32 @@ void connman_network_update(struct connman_network *network)
 
 	if (network->group)
 		__connman_service_update_from_network(network);
+}
+
+void connman_network_update_permanent_failure(struct connman_network *network,
+					int permanent)
+{
+	struct connman_service *service;
+	DBG("permanent: %d", permanent);
+
+	service = connman_service_lookup_from_network(network);
+	if (service) {
+		connman_service_permanent_failure_changed(
+				service, permanent);
+	}
+}
+
+void connman_network_update_throttled_time(struct connman_network *network,
+					int throttled_time)
+{
+	struct connman_service *service;
+	DBG("throttled_time: %d", throttled_time);
+
+	service = connman_service_lookup_from_network(network);
+	if (service) {
+		connman_service_throttled_time_changed(
+				service, throttled_time);
+	}
 }
 
 int __connman_network_init(void)

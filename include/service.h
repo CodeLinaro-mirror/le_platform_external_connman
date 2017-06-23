@@ -135,6 +135,12 @@ void connman_service_create_ip4config(struct connman_service *service,
 void connman_service_create_ip6config(struct connman_service *service,
 								int index);
 
+void connman_service_permanent_failure_changed(
+		struct connman_service *service, int permanent);
+
+void connman_service_throttled_time_changed(
+		struct connman_service *service, int throttled_time);
+
 #ifdef __cplusplus
 }
 #endif

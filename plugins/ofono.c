@@ -376,6 +376,25 @@ static void set_disconnected(struct network_context *context)
 	}
 }
 
+static void set_permanent_failure(struct network_context *context,
+					int permanent)
+{
+	DBG("%s", context->path);
+
+	if (context->network)
+		connman_network_update_permanent_failure(context->network, permanent);
+}
+
+static void set_throttled_time(struct network_context *context,
+					int time)
+{
+	DBG("%s", context->path);
+
+	if (context->network)
+		connman_network_update_throttled_time(context->network, time);
+}
+
+
 typedef void (*set_property_cb)(struct modem_data *data,
 				struct network_context *context, bool success);
 typedef void (*get_properties_cb)(struct modem_data *data,
@@ -1340,6 +1359,24 @@ static gboolean context_changed(DBusConnection *conn,
 		DBG("%s IPv6.Settings", modem->path);
 
 		extract_ipv6_settings(&value, context);
+
+	} else if (g_str_equal(key, "Permanent")) {
+
+		dbus_int32_t permanent = -1;
+
+		dbus_message_iter_get_basic(&value, &permanent);
+		DBG("%s permanent %d", modem->path, permanent);
+
+		set_permanent_failure(context, permanent);
+
+	} else if (g_str_equal(key, "ThrottledTime")) {
+
+		dbus_int32_t throttled_time = -1;
+		dbus_message_iter_get_basic(&value, &throttled_time);
+		DBG("%s throttledTime %d", modem->path, throttled_time);
+
+		set_throttled_time(context, throttled_time);
+
 	} else if (g_str_equal(key, "Active")) {
 		dbus_bool_t active;
 

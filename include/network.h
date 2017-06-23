@@ -149,6 +149,11 @@ void connman_network_set_data(struct connman_network *network, void *data);
 
 void connman_network_update(struct connman_network *network);
 
+void connman_network_update_permanent_failure(struct connman_network *network,
+					int permanent);
+void connman_network_update_throttled_time(struct connman_network *network,
+					int throttled_time);
+
 struct connman_network_driver {
 	const char *name;
 	enum connman_network_type type;

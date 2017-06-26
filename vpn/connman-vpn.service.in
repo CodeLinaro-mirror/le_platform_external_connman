@@ -6,8 +6,8 @@ Requires=connman.service
 Type=dbus
 BusName=net.connman.vpn
 ExecStart=@sbindir@/connman-vpnd -nd
-StandardOutput=journal+console
-StandardError=journal+console
+StandardOutput=journal
+StandardError=journal
 ProtectHome=read-only
 ProtectSystem=true
 

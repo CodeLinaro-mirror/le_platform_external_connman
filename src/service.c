@@ -4047,6 +4047,7 @@ static DBusMessage *connect_service(DBusConnection *conn,
 	struct connman_service *service = user_data;
 	int index, err = 0;
 	GList *list;
+	char* service_ident = NULL;
 
 	DBG("service %p", service);
 
@@ -4054,6 +4055,10 @@ static DBusMessage *connect_service(DBusConnection *conn,
 		return __connman_error_in_progress(msg);
 
 	index = __connman_service_get_index(service);
+
+	service_ident = __connman_service_get_ident(service);
+
+	DBG("service %p index %d ident %s", service, index, service_ident);
 
 	for (list = service_list; list; list = list->next) {
 		struct connman_service *temp = list->data;
@@ -4067,7 +4072,7 @@ static DBusMessage *connect_service(DBusConnection *conn,
 		if (service->type != temp->type)
 			continue;
 
-		if (__connman_service_get_index(temp) == index &&
+		if (index > 0 && __connman_service_get_index(temp) == index &&
 				__connman_service_disconnect(temp) == -EINPROGRESS)
 			err = -EINPROGRESS;
 
@@ -4079,6 +4084,7 @@ static DBusMessage *connect_service(DBusConnection *conn,
 
 	service->pending = dbus_message_ref(msg);
 
+	DBG("connect service");
 	err = __connman_service_connect(service,
 			CONNMAN_SERVICE_CONNECT_REASON_USER);
 

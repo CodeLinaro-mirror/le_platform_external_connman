@@ -227,7 +227,7 @@ static void set_connected(struct tun_convergence_data *tun_convergence)
 	connman_network_set_ipaddress(tun_convergence->network, ipv4_address);
 	connman_ipaddress_free(ipv4_address);
 	// We don't really need a DNS server for our convergence plugin, put a dummy one
-	connman_network_set_nameservers(tun_convergence->network, "127.0.0.1");
+	connman_network_set_nameservers(tun_convergence->network, "8.8.8.8");
 	connman_network_set_connected(tun_convergence->network, true);
 	DBG("<--set_connected");
 }

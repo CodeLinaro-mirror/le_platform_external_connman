@@ -474,7 +474,6 @@ static bool all_eth_iface_is_up()
 	const char* ifname;
 
 	for (list = eth_interface_list; list; list = list->next) {
-		struct tether_iface_config* iface_config = NULL;
 		int index = GPOINTER_TO_INT(list->data);
 		struct connman_device *device =
 			connman_device_find_by_index(index);
@@ -485,13 +484,8 @@ static bool all_eth_iface_is_up()
 				connman_info("%s is ignored in tethering", ifname ? ifname : "nil");
 				continue;
 			}
-			if (NULL == (iface_config = connman_tethering_lookup_eth_iface_config(ifname))) {
-				connman_warn("%s: WARN : %s(%d) is not found in conf file",
-							__func__, ifname ? ifname : "nil", index);
-				continue;
-			}
-            __connman_tethering_update_is_found(iface_config, true);
-			connman_info("%s: found %s(%d)", __func__, ifname, index);
+			connman_info("%s: search %s(%d)", __func__, ifname, index);
+			__connman_tethering_set_interface_found(CONNMAN_SERVICE_TYPE_ETHERNET, ifname);
 		} else {
 			char* ifname_from_inet = NULL;
 			ifname_from_inet = connman_inet_ifname(index);
@@ -501,14 +495,8 @@ static bool all_eth_iface_is_up()
 						ifname_from_inet ? ifname_from_inet : "nil");
 				continue;
 			}
-			if (NULL == (iface_config = connman_tethering_lookup_eth_iface_config(ifname_from_inet))) {
-				g_free(ifname_from_inet);
-				connman_warn("%s: WARN : %s(%d) is not found in conf file",
-							__func__, ifname_from_inet ? ifname_from_inet : "(nil)", index);
-				continue;
-			}
-			__connman_tethering_update_is_found(iface_config, true);
-			connman_info("%s: found %s(%d)", __func__, ifname_from_inet, index);
+			connman_info("%s: search %s(%d)", __func__, ifname_from_inet, index);
+			__connman_tethering_set_interface_found(CONNMAN_SERVICE_TYPE_ETHERNET, ifname);
 			g_free(ifname_from_inet);
 		}
 	}

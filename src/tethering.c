@@ -57,11 +57,13 @@
 
 #define DEFAULT_MTU	1500
 
+#define SUBNET_MASK_24_ADDRESS	"255.255.255.0"
+
 static char *private_network_primary_dns = NULL;
 static char *private_network_secondary_dns = NULL;
 
 static volatile int tethering_enabled;
-static bool tethering_eth_config_enabled;
+static bool tethering_config_enabled;
 static GDHCPServer *tethering_dhcp_server = NULL;
 static struct connman_ippool *dhcp_ippool = NULL;
 static DBusConnection *connection;
@@ -90,13 +92,18 @@ struct connman_tether_config {
 	GHashTable *tether_iface_hash;
 };
 
+struct connman_tether_interface {
+	char *name;
+	bool is_found;	// it is used for auto tethering
+};
+
 struct connman_tether_iface_config {
 	char *tether_name;
 	char *host;
 	char *netmask;
 
 	char *interfaces;
-	char** interfaces_list; /* currently, only support one iface */
+	GList* interfaces_list;
 
 	char *client;
 	char *dhcp;
@@ -109,7 +116,6 @@ struct connman_tether_iface_config {
 	int type;
 	int bridge_index;
 	GDHCPServer* tethering_dhcp_server;
-	bool is_found;
 };
 
 const char *__connman_tethering_get_bridge(void)
@@ -132,6 +138,12 @@ const char *__connman_tethering_get_bridge(void)
 
 	return BRIDGE_NAME;
 }
+
+static bool connman_tethering_iface_is_tethered(struct connman_tether_iface_config* iface_config);
+static void connman_tethering_iface_config_disable(struct connman_tether_config* config);
+static bool connman_tethering_iface_config_has_tether_iface(struct connman_tether_config* config);
+static void connman_tethering_config_disable();
+static bool connman_tethering_config_has_tether_iface();
 
 static void dhcp_server_debug(const char *str, void *data)
 {
@@ -210,24 +222,29 @@ static void dhcp_server_stop(GDHCPServer *server)
 	g_dhcp_server_unref(server);
 }
 
-void __connman_tethering_update_is_found(struct connman_tether_iface_config* iface_config, bool found)
+static bool __connman_tethering_set_index(struct connman_tether_iface_config* iface_config, int index)
 {
 	if (NULL == iface_config) {
 		connman_error("%s: ERR : iface is NULL", __func__);
-		return;
+		return false;
 	}
-	iface_config->is_found = found;
+	iface_config->bridge_index = index;
+	return true;
 }
 
-
-static void __connman_tethering_update_index(struct connman_tether_iface_config* iface_config, int index)
+static bool __connman_tethering_update_index(struct connman_tether_iface_config* iface_config, int index)
 {
 	if (NULL == iface_config || NULL == iface_config->ippool) {
 		connman_error("%s: ERR : iface is NULL", __func__);
-		return;
+		return false;
 	}
-	iface_config->bridge_index = index;
-	__connman_ippool_set_index(iface_config->ippool, index);
+	if (!__connman_tethering_set_index(iface_config, index)) {
+		return false;
+	}
+	if (!__connman_ippool_set_index(iface_config->ippool, index)) {
+		return false;
+	}
+	return true;
 }
 
 static void tethering_restart(struct connman_ippool *pool, void *user_data)
@@ -264,16 +281,18 @@ void __connman_tethering_eth_set_enabled(struct connman_tether_iface_config* ifa
 	}
 	bridge_name = iface_config->tether_name;
 
-	DBG("enabled %d bridge %s", tethering_enabled + 1, bridge_name);
+	DBG("bridge %s", bridge_name);
 
-	if (__sync_fetch_and_add(&tethering_enabled, 1) > 1)
+	if (connman_tethering_iface_is_tethered(iface_config)) {
+		connman_warn("%s: WARN : %s is already tethered", __func__, bridge_name);
 		return;
+	}
 
 	err = __connman_bridge_create(bridge_name);
 	if (err < 0) {
-		__sync_fetch_and_sub(&tethering_enabled, 1);
 		return;
 	}
+	__connman_tethering_set_index(iface_config, index);
 
 	index = connman_inet_ifindex(bridge_name);
 
@@ -288,7 +307,7 @@ void __connman_tethering_eth_set_enabled(struct connman_tether_iface_config* ifa
 				broadcast);
 	if (err < 0 && err != -EALREADY) {
 		__connman_bridge_remove(bridge_name);
-		__sync_fetch_and_sub(&tethering_enabled, 1);
+		__connman_tethering_set_index(iface_config, -1);
 		return;
 	}
 
@@ -322,7 +341,7 @@ void __connman_tethering_eth_set_enabled(struct connman_tether_iface_config* ifa
 	if (!iface_config->tethering_dhcp_server) {
 		__connman_bridge_disable(bridge_name);
 		__connman_bridge_remove(bridge_name);
-		__sync_fetch_and_sub(&tethering_enabled, 1);
+		__connman_tethering_set_index(iface_config, -1);
 		return;
 	}
 
@@ -334,10 +353,10 @@ void __connman_tethering_eth_set_enabled(struct connman_tether_iface_config* ifa
 		iface_config->tethering_dhcp_server = NULL;
 		__connman_bridge_disable(bridge_name);
 		__connman_bridge_remove(bridge_name);
-		__sync_fetch_and_sub(&tethering_enabled, 1);
+		__connman_tethering_set_index(iface_config, -1);
 		return;
 	}
-	tethering_eth_config_enabled = true;
+	tethering_config_enabled = true;
 	__connman_tethering_update_index(iface_config, index);
 
 
@@ -482,20 +501,23 @@ void __connman_tethering_eth_set_disabled(struct connman_tether_iface_config* if
 	int index;
 	char *cmd;
 
-	DBG("disabled %d", tethering_enabled - 1);
+	DBG("");
 
 	if (NULL == iface_config || NULL == iface_config->tether_name) {
 		connman_error("%s: ERR : NULL pointer", __func__);
 		return;
 	}
 
-	if (__sync_fetch_and_sub(&tethering_enabled, 1) < 1) {
-		connman_warn("%s : WARN : tethering_enabled = %d", __func__, tethering_enabled);
-		if (tethering_enabled <= 0) tethering_eth_config_enabled = false;
+	if (!connman_tethering_iface_is_tethered(iface_config)) {
+		connman_warn("%s : WARN : %s is already disabled", __func__, iface_config->tether_name);
+		if (!connman_tethering_config_has_tether_iface()) {
+			connman_warn("%s : WARN : all tether iface is already ", __func__);
+			tethering_config_enabled = false;
+		}
 		return;
 	}
 
-	connman_error("%s: do cleanup", __func__);
+	connman_info("%s: do cleanup", __func__);
 
 	index = connman_inet_ifindex(iface_config->tether_name);
 	__connman_dnsproxy_remove_listener(index);
@@ -526,8 +548,10 @@ void __connman_tethering_eth_set_disabled(struct connman_tether_iface_config* if
 	g_free(cmd);
 
 
-	if (tethering_enabled <= 0) tethering_eth_config_enabled = false;
-	DBG("tethering stopped : config_enabled = %d ", tethering_eth_config_enabled);
+	if (!connman_tethering_config_has_tether_iface()) {
+		tethering_config_enabled = false;
+	}
+	DBG("tethering stopped : config_enabled = %d ",tethering_config_enabled);
 }
 
 void __connman_tethering_set_disabled(void)
@@ -769,23 +793,36 @@ int __connman_private_network_release(const char *path)
 	return 0;
 }
 
-static struct connman_tether_iface_config* connman_tethering_lookup_iface_config(
-		struct connman_tether_config* config, const char* ifname)
+static struct connman_tether_iface_config* 
+connman_tethering_lookup_iface_config(struct connman_tether_config* config, const char* ifname)
 {
 	static GHashTableIter iter;
 	static int len = 0;
 	gpointer key, value;
 
 	DBG("");
+	if (NULL == config || NULL == ifname) {
+		connman_error("%s: ERR : NULL pointer", __func__);
+		return NULL;
+	}
+
 	g_hash_table_iter_init(&iter, config->tether_iface_hash);
 	len = strlen(ifname);
 	while (g_hash_table_iter_next(&iter, &key, &value)) {
 		struct connman_tether_iface_config *iface_config = value;
-		/* currently, only support one iface */
-		if (strncmp(ifname, iface_config->interfaces_list[0], len) == 0)
-			return iface_config;
+		if (NULL == iface_config) {
+			connman_warn("%s: WARN : NULL pointer", __func__);
+			continue;
+		}
+		GList *list;
+		for (list = iface_config->interfaces_list; list; list = list->next) {
+			struct connman_tether_interface* iface = list->data;
+			if (0 == strncmp(ifname, iface->name, len))
+				return iface_config;
+		}
 	}
 
+	DBG("not found %s", ifname);
 	return NULL;
 }
 
@@ -800,8 +837,16 @@ bool __connman_tethering_all_eth_iface_is_up()
 	g_hash_table_iter_init(&iter, config->tether_iface_hash);
 	while (g_hash_table_iter_next(&iter, &key, &value)) {
 		struct connman_tether_iface_config *iface_config = value;
-		if (!iface_config->is_found)
-			return false;
+		if (NULL == iface_config) {
+			connman_warn("%s: WARN : NULL pointer", __func__);
+			continue;
+		}
+		GList *list;
+		for (list = iface_config->interfaces_list; list; list = list->next) {
+			struct connman_tether_interface* iface = list->data;
+			if (!iface->is_found)
+				return false;
+		}
 	}
 
 	return true;
@@ -821,11 +866,97 @@ struct connman_tether_iface_config* connman_tethering_lookup_eth_iface_config(co
 	if (NULL != config) {
 		return connman_tethering_lookup_iface_config(config, ifname);
 	}
-	connman_warn("%s: ERR : not ethernet iface ", __func__);
+	connman_warn("%s: WARN : not ethernet iface ", __func__);
 	return NULL;
 }
 
-static bool connman_tethering_is_tethered(struct connman_tether_iface_config* iface_config)
+static void set_interface_found(struct connman_tether_config* config, const char* ifname)
+{
+	static GHashTableIter iter;
+	static int len = 0;
+	gpointer key, value;
+
+	DBG("");
+	if (NULL == config || NULL == ifname) {
+		connman_error("%s: ERR : NULL pointer", __func__);
+		return;
+	}
+
+	g_hash_table_iter_init(&iter, config->tether_iface_hash);
+	len = strlen(ifname);
+	while (g_hash_table_iter_next(&iter, &key, &value)) {
+		struct connman_tether_iface_config *iface_config = value;
+		if (NULL == iface_config) {
+			connman_warn("%s: WARN : NULL pointer", __func__);
+			continue;
+		}
+		DBG("%s: search %s", __func__, iface_config->tether_name);
+		GList *list;
+		for (list = iface_config->interfaces_list; list; list = list->next) {
+			struct connman_tether_interface* iface = list->data;
+			if (0 == strncmp(ifname, iface->name, len)) {
+				connman_info("%s: found %s %s", __func__, iface_config->tether_name, iface->name);
+				iface->is_found = true;
+			}
+		}
+	}
+
+	return;
+}
+
+void __connman_tethering_set_interface_found(enum connman_service_type type, const char* ifname)
+{
+	struct connman_tether_config* config = NULL;
+
+	DBG("");
+	if (NULL == ifname) {
+		connman_error("%s: ERR : NULL pointer ", __func__);
+		return;
+	}
+
+	config = g_hash_table_lookup(tether_hash, GINT_TO_POINTER(type));
+	if (NULL == config) {
+		connman_warn("%s: ERR : not ethernet iface ", __func__);
+		return;
+	}
+	set_interface_found(config, ifname);
+}
+
+static void remove_interface(gpointer user_data)
+{
+	struct connman_tether_interface *iface = user_data;
+	if (NULL == iface) {
+		connman_warn("%s : WARN : iface is NULL", __func__);
+		return;
+	}
+	iface->is_found = false;
+	g_free(iface->name);
+}
+
+static bool connman_tethering_config_has_tether_iface()
+{
+	struct connman_tether_config* config = NULL;
+	static GHashTableIter iter;
+	gpointer key, value;
+	gpointer item;
+
+	DBG("");
+	g_hash_table_iter_init(&iter, tether_hash);
+	while (g_hash_table_iter_next(&iter, &key, &value)) {
+		struct connman_tether_config *config = value;
+		if (NULL == config) {
+			connman_error("%s: ERR : NULL pointer", __func__);
+			continue;
+		}
+		if (true == connman_tethering_iface_config_has_tether_iface(config)) {
+			return true;
+		}
+	}
+
+	return false;
+}
+
+static bool connman_tethering_iface_is_tethered(struct connman_tether_iface_config* iface_config)
 {
 	if (NULL == iface_config || -1 == iface_config->bridge_index)
 		return false;
@@ -845,7 +976,7 @@ static void connman_tethering_iface_config_disable(struct connman_tether_config*
 			connman_error("%s: ERR : NULL pointer", __func__);
 			continue;
 		}
-		if (connman_tethering_is_tethered(iface_config)) {
+		if (connman_tethering_iface_is_tethered(iface_config)) {
 			DBG("disable index %d ifname %s", iface_config->bridge_index, iface_config->tether_name);
 			if (iface_config->tethering_dhcp_server)
 				dhcp_server_stop(iface_config->tethering_dhcp_server);
@@ -859,7 +990,28 @@ static void connman_tethering_iface_config_disable(struct connman_tether_config*
 	return;
 }
 
-//static void connman_tethering_iface_config_cleanup(struct connman_tether_config* config)
+static bool connman_tethering_iface_config_has_tether_iface(struct connman_tether_config* config)
+{
+	static GHashTableIter iter;
+	gpointer key, value;
+
+	DBG("");
+	g_hash_table_iter_init(&iter, config->tether_iface_hash);
+	while (g_hash_table_iter_next(&iter, &key, &value)) {
+		struct connman_tether_iface_config *iface_config = value;
+		if (NULL == iface_config) {
+			connman_error("%s: ERR : NULL pointer", __func__);
+			continue;
+		}
+		if (connman_tethering_iface_is_tethered(iface_config)) {
+			DBG("disable index %d ifname %s", iface_config->bridge_index, iface_config->tether_name);
+			return true;
+		}
+	}
+
+	return false;
+}
+
 static void remove_iface_config(gpointer user_data)
 {
 
@@ -870,7 +1022,7 @@ static void remove_iface_config(gpointer user_data)
 		connman_error("%s: ERR : NULL pointer", __func__);
 		return;
 	}
-	if (connman_tethering_is_tethered(iface_config)) {
+	if (connman_tethering_iface_is_tethered(iface_config)) {
 		connman_warn("%s: WARN : cleanup index %d ifname %s",
 					__func__, iface_config->bridge_index, iface_config->tether_name);
 		if (iface_config->tethering_dhcp_server)
@@ -888,7 +1040,7 @@ static void remove_iface_config(gpointer user_data)
 	g_free(iface_config->dhcp);
 	g_free(iface_config->dhcp_start);
 	g_free(iface_config->dhcp_end);
-	g_strfreev(iface_config->interfaces_list);
+	g_list_free_full(iface_config->interfaces_list, remove_interface);
 	g_hash_table_destroy(iface_config->setting_strings);
 	__connman_ippool_unref(iface_config->ippool);
 	g_free(iface_config);
@@ -960,8 +1112,7 @@ static int set_string(struct connman_tether_iface_config *iface_config,
 		g_free(iface_config->interfaces);
 		iface_config->interfaces = g_strdup(value);
 	} else if (g_str_equal(key, "Netmask")) {
-		g_free(iface_config->netmask);
-		iface_config->netmask= g_strdup(value);
+		/* Use hard code currently, only support netmask /24 */
 	} else if (g_str_equal(key, "Host")) {
 		g_free(iface_config->host);
 		iface_config->host = g_strdup(value);
@@ -1007,7 +1158,7 @@ static bool parse_dhcp_range(const char *dhcp_range_str, struct connman_tether_i
 	int count = 0;
 	int err = 0;
 
-	connman_info("");
+	DBG("");
 	if (!dhcp_range_str) {
 		connman_error("ERR: invalid dhcp_range_str");
 		return false;
@@ -1019,7 +1170,7 @@ static bool parse_dhcp_range(const char *dhcp_range_str, struct connman_tether_i
 		return false;
 	}
 
-	connman_info("start parse");
+	connman_info("%s: start parse", __func__);
 	while (elems[i]) {
 		char *network, *netmask, *gateway;
 		int family;
@@ -1038,7 +1189,7 @@ static bool parse_dhcp_range(const char *dhcp_range_str, struct connman_tether_i
 		if (!network || network[0] == '\0')
 			goto next;
 
-		connman_info("dhcp network is %s, i=%d", network, i);
+		connman_info("%s: dhcp network is %s, i=%d", __func__, network, i);
 		family = connman_inet_check_ipaddress(network);
 		if (family < 0) {
 			DBG("Cannot get address family of %s (%d/%s)", network,
@@ -1137,12 +1288,40 @@ static bool is_private_address(const char* ip_addr)
 	return false;
 }
 
+static bool init_interfaces_list(struct connman_tether_iface_config *iface_config, char** interfaces)
+{
+	static GHashTableIter iter;
+	static int len = 0;
+	gpointer key, value;
+
+	DBG("");
+	if (NULL == iface_config) {
+		connman_error("%s: ERR : NULL pointer", __func__);
+		return false;
+	}
+	int i = 0;
+	while (interfaces[i]) {
+		struct connman_tether_interface* iface = g_try_new0(struct connman_tether_interface, 1);
+		if (NULL == iface) {
+			connman_error("%s: ERR : no enough memory", __func__);
+			return false;
+		}
+		iface->name = g_strdup(interfaces[i]);
+		iface->is_found = false;
+		iface_config->interfaces_list = g_list_append(iface_config->interfaces_list, iface);
+
+		i++;
+	}
+
+	return true;
+}
+
 static int load_tether_iface(GKeyFile *keyfile, const char *group,
 						struct connman_tether_config *config)
 {
 	struct connman_tether_iface_config *iface_config;
 	const char *tether_name;
-	const char *interfaces_str, *host, *netmask, *client, *dhcp_range;
+	const char *interfaces_str, *host, *client, *dhcp_range;
 	int err;
 
 	tether_name = group;
@@ -1163,24 +1342,28 @@ static int load_tether_iface(GKeyFile *keyfile, const char *group,
 	if (!iface_config)
 		return -ENOMEM;
 
-	iface_config->is_found = false;
 	iface_config->bridge_index = -1;
 	iface_config->type = config->type;
 	iface_config->tether_name = g_strdup(group);
+	iface_config->interfaces_list = NULL;
 
 	iface_config->setting_strings = g_hash_table_new_full(g_str_hash,
 								g_str_equal, g_free, g_free);
 
 	add_keys(iface_config, keyfile, group);
 
+	/* special process for netmask */
+	g_free(iface_config->netmask);
+	iface_config->netmask = g_strdup(SUBNET_MASK_24_ADDRESS);
+
 	interfaces_str = get_string(iface_config, "Interface");
 	host = get_string(iface_config, "Host");
-	netmask = get_string(iface_config, "Netmask");
 	client = get_string(iface_config, "Client");
 	dhcp_range = get_string(iface_config, "DHCP");
 	if (NULL != host && NULL != interfaces_str) {
+		connman_info("%s: handle config item", __func__);
 		if (AF_INET != connman_inet_check_ipaddress(host)
-				|| AF_INET != connman_inet_check_ipaddress(netmask)
+				|| AF_INET != connman_inet_check_ipaddress(iface_config->netmask)
 				|| false == is_private_address(host)) {
 			connman_error("%s: ERR : invalid ipaddress", __func__);
 			err = -EINVAL;
@@ -1194,23 +1377,26 @@ static int load_tether_iface(GKeyFile *keyfile, const char *group,
 		if (error) {
 			connman_error("%s: ERR : parse interfaces error", __func__);
 			err = -EINVAL;
+			g_strfreev(interfaces);
 			goto err;
 		}
 
-        /* currently, only support one tether manage one interface */
-		iface_config->interfaces_list = interfaces;
-
-		if (client && AF_INET == connman_inet_check_ipaddress(client)) {
+		if (client && AF_INET == connman_inet_check_ipaddress(client)
+			&& true == init_interfaces_list(iface_config, interfaces)) {
 			connman_info("%s: client is valid", __func__);
 			iface_config->dhcp_start = g_strdup(client);
 			iface_config->dhcp_end = g_strdup(client);
+
+			g_strfreev(interfaces);
 		}
-		else if (false == parse_dhcp_range(dhcp_range, iface_config)) {
+		else if (true == parse_dhcp_range(dhcp_range, iface_config) 
+				&& true == init_interfaces_list(iface_config, interfaces)) {
+			connman_info("%s: dhcp is valid", __func__);
+			g_strfreev(interfaces);
+		}
+		else {
 			connman_error("%s: ERR : dhcp range has some error in parse", __func__);
-			g_free(iface_config->dhcp_start);
-			g_free(iface_config->dhcp_end);
-			iface_config->dhcp_start = NULL;
-			iface_config->dhcp_end = NULL;
+			g_strfreev(interfaces);
 			goto err;
 		}
 
@@ -1225,7 +1411,6 @@ static int load_tether_iface(GKeyFile *keyfile, const char *group,
 			connman_error("%s: ERR : get reserved ip pool failed.", __func__);
 			goto err;
 		}
-
 	} else {
 		connman_error("%s: ERR: invalid values host %s interfaces %s", __func__,
 					            host ? host : "(nil)", interfaces_str ? interfaces_str : "(nil)");
@@ -1264,7 +1449,7 @@ err:
 	g_free(iface_config->dhcp);
 	g_free(iface_config->dhcp_start);
 	g_free(iface_config->dhcp_end);
-	g_strfreev(iface_config->interfaces_list);
+	g_list_free_full(iface_config->interfaces_list, remove_interface);
 	g_hash_table_destroy(iface_config->setting_strings);
 	__connman_ippool_unref(iface_config->ippool);
 	g_free(iface_config);
@@ -1280,6 +1465,7 @@ static GKeyFile *storage_load(const char *pathname)
 
 	keyfile = g_key_file_new();
 
+	g_key_file_set_list_separator(keyfile, ',');
 	if (!g_key_file_load_from_file(keyfile, pathname, 0, &error)) {
 		DBG("Unable to load %s: %s", pathname, error->message);
 		g_clear_error(&error);
@@ -1349,7 +1535,7 @@ int __connman_tethering_init(void)
 	DBG("");
 
 	tethering_enabled = 0;
-	tethering_eth_config_enabled = false;
+	tethering_config_enabled = false;
 
 	connection = connman_dbus_get_connection();
 	if (!connection)
@@ -1363,7 +1549,6 @@ int __connman_tethering_init(void)
 	struct connman_tether_config* conf = g_try_new0(struct connman_tether_config, 1);
 	if (0 == load_config(TETHER_ETH_CONFIG_FILE, conf)) {
 		enum connman_service_type type = conf->type;
-		DBG("before insert");
 		g_hash_table_replace(tether_hash, GINT_TO_POINTER(type), conf);
 	} else {
 		connman_warn("%s: WARN: not load config file", __func__);
@@ -1378,18 +1563,17 @@ void __connman_tethering_cleanup(void)
 	DBG("enabled %d", tethering_enabled);
 
 	__sync_synchronize();
+	if (tethering_config_enabled) {
+		connman_info("%s: clean ethernet tethering with config", __func__);
+		connman_tethering_config_disable();
+	}
 	if (tethering_enabled > 0) {
-		if (tethering_eth_config_enabled) {
-			connman_info("%s: clean ethernet tethering with config", __func__);
-			connman_tethering_config_disable();
-		} else {
-			connman_info("%s: clean default tethering", __func__);
-			if (tethering_dhcp_server)
-				dhcp_server_stop(tethering_dhcp_server);
-			__connman_bridge_disable(BRIDGE_NAME);
-			__connman_bridge_remove(BRIDGE_NAME);
-			__connman_nat_disable(BRIDGE_NAME);
-		}
+		connman_info("%s: clean default tethering", __func__);
+		if (tethering_dhcp_server)
+			dhcp_server_stop(tethering_dhcp_server);
+		__connman_bridge_disable(BRIDGE_NAME);
+		__connman_bridge_remove(BRIDGE_NAME);
+		__connman_nat_disable(BRIDGE_NAME);
 	}
 
 	if (!connection)

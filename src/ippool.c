@@ -498,14 +498,14 @@ struct connman_ippool * __connman_ippool_reserve(int index,
 	return pool;
 }
 
-void __connman_ippool_set_index(struct connman_ippool *pool, int index)
+bool __connman_ippool_set_index(struct connman_ippool *pool, int index)
 {
 	if (NULL == pool || NULL == pool->info) {
 		connman_error("%s: ERR : NULL pointer", __func__);
-		return;
+		return false;
 	}
 	pool->info->index = index;
-	return;
+	return true;
 }
 
 struct connman_ippool *__connman_ippool_create(int index,

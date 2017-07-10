@@ -445,7 +445,7 @@ struct connman_ippool * __connman_ippool_reserve(int index,
 
 	specific_block = start & mask;
 	start = start & ~mask;
-	end = start & ~mask;
+	end = end & ~mask;
 	DBG("start=%ld end=%ld specific_block=%x", start, end, specific_block);
 
 	/*

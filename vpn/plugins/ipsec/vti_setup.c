@@ -201,7 +201,7 @@ bool vti_cleanup(struct ipsecvici_private_data *priv){
 	if(ret == FALSE) {
 		DBG("Table delete failed");
 	}
-		free(priv->table);
+		g_free(priv->table);
 	}
 	return ret;
 }

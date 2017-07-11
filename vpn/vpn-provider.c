@@ -2131,11 +2131,15 @@ static void append_connection_structs(DBusMessageIter *iter, void *user_data)
 	while (g_hash_table_iter_next(&hash, &key, &value)) {
 		struct vpn_provider *provider = value;
 
-		DBG("path %s", provider->path);
 
 		if (!provider->identifier)
 			continue;
+		DBG("path %s", provider->path);
 
+		if(!provider->path){
+		    DBG("Path not available Skip!\n");
+		    continue;
+		}
 		dbus_message_iter_open_container(iter, DBUS_TYPE_STRUCT,
 				NULL, &entry);
 		dbus_message_iter_append_basic(&entry, DBUS_TYPE_OBJECT_PATH,

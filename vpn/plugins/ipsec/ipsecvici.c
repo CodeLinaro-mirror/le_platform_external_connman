@@ -614,6 +614,7 @@ static int ipsecvici_connect(struct vpn_provider *provider,
 	int state = IPSEC_INIT_STATE;
 	int res;
 	char *remote_ip = NULL;
+	bool ret_cleanup;
 	const char* prov_name = vpn_provider_get_string(provider, "Name");
 	int ret = -1;
 	vici_conn_t* conn;
@@ -747,7 +748,9 @@ static int ipsecvici_connect(struct vpn_provider *provider,
 		connman_error("ipsecvici initiate failed : old_state=%d, ret=%d\n",
 				state, ret);
 		res = terminate(conn, conns[idx].conn_name);
+		ret_cleanup = vti_cleanup(&conns[idx].private_data); 
 		connman_error("ipsecvici terminate res = %d\n", res);
+		connman_error("vti clean up ret  = %d\n", ret_cleanup);
 		g_free(conns[idx].conn_name);
 		g_free(conns[idx].child_name);
 		conns[idx].conn_name = NULL;

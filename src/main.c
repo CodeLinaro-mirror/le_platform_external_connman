@@ -76,6 +76,7 @@ static struct {
 	bool persistent_tethering_eth_mode;
 	bool enable_6to4;
 	char **tethering_interface_blacklist;
+	char **tethering_interface_nat;
 	char **preferred_cellular;
 } connman_settings  = {
 	.bg_scan = true,
@@ -93,6 +94,7 @@ static struct {
 	.persistent_tethering_eth_mode = false,
 	.enable_6to4 = false,
 	.tethering_interface_blacklist = NULL,
+	.tethering_interface_nat = NULL,
 	.preferred_cellular = NULL,
 };
 
@@ -111,6 +113,7 @@ static struct {
 #define CONF_PERSISTENT_TETHERING_ETH_MODE "PersistentTetheringEthernetMode"
 #define CONF_ENABLE_6TO4                "Enable6to4"
 #define CONF_BLACKLIST_TETHERING_INTERFACE  "TetheringInterfaceBlacklist"
+#define CONF_NAT_TETHERING_INTERFACE    "TetheringInterfaceNAT"
 #define CONF_PREFERRED_CELLULAR         "PreferredCellular"
 
 static const char *supported_options[] = {
@@ -129,6 +132,7 @@ static const char *supported_options[] = {
 	CONF_PERSISTENT_TETHERING_ETH_MODE,
 	CONF_ENABLE_6TO4,
 	CONF_BLACKLIST_TETHERING_INTERFACE,
+	CONF_NAT_TETHERING_INTERFACE,
 	CONF_PREFERRED_CELLULAR,
 	NULL
 };
@@ -253,6 +257,7 @@ static void parse_config(GKeyFile *config)
 	char **str_list;
 	char **tethering;
 	char **tetheringblacklist;
+	char **tetheringnat;
 	char **preferedcellularlist;
 	gsize len;
 	int timeout;
@@ -391,6 +396,14 @@ static void parse_config(GKeyFile *config)
 
 	if (!error)
 		connman_settings.tethering_interface_blacklist = tetheringblacklist;
+
+	g_clear_error(&error);
+
+	tetheringnat = __connman_config_get_string_list(config, "General",
+							CONF_NAT_TETHERING_INTERFACE, &len, &error);
+
+	if (!error)
+		connman_settings.tethering_interface_nat = tetheringnat;
 
 	g_clear_error(&error);
 
@@ -599,6 +612,9 @@ char **connman_setting_get_string_list(const char *key)
 	if (g_str_equal(key, CONF_BLACKLIST_TETHERING_INTERFACE))
 		return connman_settings.tethering_interface_blacklist;
 
+	if (g_str_equal(key, CONF_NAT_TETHERING_INTERFACE))
+		return connman_settings.tethering_interface_nat;
+
 	if (g_str_equal(key, CONF_PREFERRED_CELLULAR))
 		return connman_settings.preferred_cellular;
 
@@ -805,6 +821,7 @@ int main(int argc, char *argv[])
 	g_strfreev(connman_settings.blacklisted_interfaces);
 	g_strfreev(connman_settings.tethering_technologies);
 	g_strfreev(connman_settings.tethering_interface_blacklist);
+	g_strfreev(connman_settings.tethering_interface_nat);
 	g_strfreev(connman_settings.preferred_cellular);
 
 	g_free(option_debug);

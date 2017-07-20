@@ -522,6 +522,18 @@ static bool parse_debug(const char *key, const char *value,
 	return true;
 }
 
+char **connman_setting_get_string_list(const char *key)
+{
+	/* To support connman_setting_get_string_list in nat*/
+	return NULL;
+}
+
+void* connman_tethering_lookup_eth_iface_config(const char* ifname)
+{
+	/* To support connman_tethering_lookup_eth_iface_config in nat*/
+	return NULL;
+}
+
 static GOptionEntry options[] = {
 	{ "debug", 'd', G_OPTION_FLAG_OPTIONAL_ARG,
 				G_OPTION_ARG_CALLBACK, parse_debug,

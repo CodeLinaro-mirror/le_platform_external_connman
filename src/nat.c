@@ -38,7 +38,80 @@ struct connman_nat {
 	struct firewall_context *fw;
 
 	char *interface;
+	char **pre_nat_interface;
 };
+
+/*
+ * ConnMan will create MASQUERADE rules for all interfaces which is included
+ * in "TetheringInterfaceNAT" at first.
+ */
+static bool has_pre_nat()
+{
+	char** nat_interface;
+
+	nat_interface = connman_setting_get_string_list("TetheringInterfaceNAT");
+	if (!nat_interface)
+		return false;
+
+	return true;
+}
+
+static int enable_all_pre_nat(struct connman_nat *nat)
+{
+	char *cmd;
+	int err;
+	char** nat_interface;
+
+	DBG("");
+	nat_interface = connman_setting_get_string_list("TetheringInterfaceNAT");
+	if (!nat_interface)
+		return 0;
+
+	nat->pre_nat_interface = nat_interface;
+
+	int indx = 0;
+	bool need_nat_rule = false;
+	bool has_rule_success = false;
+	while (nat->pre_nat_interface[indx]) {
+		DBG("enable interface %s at %d", nat->pre_nat_interface[indx], indx);
+		if (NULL != connman_tethering_lookup_eth_iface_config(nat->pre_nat_interface[indx])) {
+			connman_warn("%s: WARN : %s is exist in tehter config",
+					__func__, nat->pre_nat_interface[indx]);
+			indx++;
+			continue;
+		}
+		need_nat_rule = true;
+		/* Enable masquerading */
+		cmd = g_strdup_printf("-s %s/%d -o %s -j MASQUERADE",
+						nat->address,
+						nat->prefixlen,
+						nat->pre_nat_interface[indx]);
+
+		err = __connman_firewall_add_rule(nat->fw, "nat",
+					"POSTROUTING", cmd);
+		g_free(cmd);
+		if (err < 0) {
+			connman_warn("%s: WARN : failed to add rule %s at %d",
+					__func__, nat->pre_nat_interface[indx], indx);
+		} else {
+			has_rule_success = true;
+		}
+		indx++;
+	}
+
+	if (need_nat_rule && !has_rule_success)
+		return err;
+
+	return __connman_firewall_enable(nat->fw);
+}
+
+static void disable_all_pre_nat(struct connman_nat *nat)
+{
+	DBG("disable interface");
+	/* Disable masquerading */
+	__connman_firewall_disable(nat->fw);
+	__connman_firewall_remove_all_rule(nat->fw);
+}
 
 static int enable_ip_forward(bool enable)
 {
@@ -121,7 +194,10 @@ int __connman_nat_enable(const char *name, const char *address,
 
 	g_hash_table_replace(nat_hash, g_strdup(name), nat);
 
-	return enable_nat(nat);
+	if (has_pre_nat())
+		return enable_all_pre_nat(nat);
+	else
+		return enable_nat(nat);
 
 err:
 	if (nat) {
@@ -144,7 +220,10 @@ void __connman_nat_disable(const char *name)
 	if (!nat)
 		return;
 
-	disable_nat(nat);
+	if (has_pre_nat())
+		disable_all_pre_nat(nat);
+	else
+		disable_nat(nat);
 
 	g_hash_table_remove(nat_hash, name);
 
@@ -162,6 +241,11 @@ static void update_default_interface(struct connman_service *service)
 	interface = connman_service_get_interface(service);
 
 	DBG("interface %s", interface);
+
+	if (has_pre_nat()) {
+		connman_info("%s: no action in pre nat mode", __func__);
+		return;
+	}
 
 	enable_ip_forward(false);
 
@@ -199,6 +283,7 @@ static void cleanup_nat(gpointer data)
 	struct connman_nat *nat = data;
 
 	__connman_firewall_destroy(nat->fw);
+	nat->pre_nat_interface = NULL;
 	g_free(nat->address);
 	g_free(nat->interface);
 	g_free(nat);

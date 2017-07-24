@@ -172,6 +172,7 @@ struct modem_data {
 
 	/* SimManager Interface */
 	char *imsi;
+	char *spn;
 
 	/* Netreg Interface */
 	char *name;
@@ -1088,10 +1089,28 @@ static void destroy_device(struct modem_data *modem)
 	modem->device = NULL;
 }
 
+static char* get_network_name(struct modem_data *modem)
+{
+	char* name = NULL;
+	if (modem->spn) {
+		name = modem->spn;
+	}
+	else if (modem->name) {
+		name = modem->name;
+	}
+	else {
+		name = "";
+	}
+
+	DBG("%s: name %s", modem->path, name);
+	return name;
+}
+
 static void add_network(struct modem_data *modem,
 			struct network_context *context)
 {
 	const char *group;
+	const char *network_name;
 
 	DBG("%s", modem->path);
 
@@ -1110,10 +1129,8 @@ static void add_network(struct modem_data *modem,
 	connman_network_set_string(context->network, "Path",
 					context->path);
 
-	if (modem->name)
-		connman_network_set_name(context->network, modem->name);
-	else
-		connman_network_set_name(context->network, "");
+	network_name = get_network_name(modem);
+	connman_network_set_name(context->network, network_name);
 
 	connman_network_set_strength(context->network, modem->strength);
 
@@ -1587,11 +1604,12 @@ static void netreg_update_name(struct modem_data *modem,
 				DBusMessageIter* value)
 {
 	char *name;
+	const char *network_name;
 	GSList *list;
 
 	dbus_message_iter_get_basic(value, &name);
 
-	DBG("%s Name %s", modem->path, name);
+	DBG("%s Name %s Netreg Name %s", modem->path, modem->name, name);
 
 	g_free(modem->name);
 	modem->name = g_strdup(name);
@@ -1600,11 +1618,12 @@ static void netreg_update_name(struct modem_data *modem,
 		return;
 
 	/* For all the context */
+	network_name = get_network_name(modem);
 	for (list = modem->context_list; list; list = list->next) {
 		struct network_context *context = list->data;
 
 		if (context->network) {
-			connman_network_set_name(context->network, modem->name);
+			connman_network_set_name(context->network, network_name);
 			connman_network_update(context->network);
 		}
 	}
@@ -2141,6 +2160,19 @@ static void sim_update_imsi(struct modem_data *modem,
 	modem->imsi = g_strdup(imsi);
 }
 
+static void sim_update_spn(struct modem_data *modem,
+				DBusMessageIter *value)
+{
+	char *spn;
+
+	dbus_message_iter_get_basic(value, &spn);
+
+	DBG("%s spn %s", modem->path, spn);
+
+	g_free(modem->spn);
+	modem->spn = g_strdup(spn);
+}
+
 static gboolean sim_changed(DBusConnection *conn, DBusMessage *message,
 				void *user_data)
 {
@@ -2177,6 +2209,9 @@ static gboolean sim_changed(DBusConnection *conn, DBusMessage *message,
 		 * modem_enable() callback.
 		 */
 		create_device(modem);
+	}
+	else if (g_str_equal(key, "ServiceProviderName")) {
+		sim_update_spn(modem, &value);
 	}
 
 	return TRUE;
@@ -2225,6 +2260,9 @@ static void sim_properties_reply(struct modem_data *modem,
 				cm_get_contexts(modem);
 			}
 			return;
+		}
+		else if (g_str_equal(key, "ServiceProviderName")) {
+			sim_update_spn(modem, &value);
 		}
 
 		dbus_message_iter_next(dict);

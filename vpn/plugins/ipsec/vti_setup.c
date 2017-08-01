@@ -189,7 +189,7 @@ bool del_table(char *str1){
 	}
 }
 
-bool vti_cleanup(struct ipsecvici_private_data *priv){
+void vti_cleanup(struct ipsecvici_private_data *priv){
 	bool ret;
 	ret=tunnel_del(priv->vpn_name);
 	if(ret == FALSE) {
@@ -201,9 +201,8 @@ bool vti_cleanup(struct ipsecvici_private_data *priv){
 	if(ret == FALSE) {
 		DBG("Table delete failed");
 	}
-		g_free(priv->table);
 	}
-	return ret;
+	return;
 }
 
 bool vti_setup(struct ipsecvici_private_data *priv){

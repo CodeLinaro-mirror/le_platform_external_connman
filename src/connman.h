@@ -55,6 +55,8 @@ DBusMessage *__connman_error_operation_timeout(DBusMessage *msg);
 DBusMessage *__connman_error_invalid_service(DBusMessage *msg);
 DBusMessage *__connman_error_invalid_property(DBusMessage *msg);
 
+struct connman_tether_iface_config;
+
 int __connman_manager_init(void);
 void __connman_manager_cleanup(void);
 
@@ -544,6 +546,9 @@ void __connman_technology_remove_interface(enum connman_service_type type,
 void __connman_technology_notify_regdom_by_device(struct connman_device *device,
 						int result, const char *alpha2);
 
+void __connman_technology_tethering_eth_notify(struct connman_technology *technology,
+						bool enabled, struct connman_tether_iface_config* iface_config);
+
 #include <connman/device.h>
 
 int __connman_device_init(const char *device, const char *nodevice);
@@ -623,6 +628,14 @@ void __connman_tethering_cleanup(void);
 const char *__connman_tethering_get_bridge(void);
 void __connman_tethering_set_enabled(void);
 void __connman_tethering_set_disabled(void);
+
+/* For Ethernet Multi-tethering Feature */
+void __connman_tethering_eth_set_enabled(struct connman_tether_iface_config* iface_config);
+void __connman_tethering_eth_set_disabled(struct connman_tether_iface_config* iface_config);
+bool __connman_tethering_has_eth_config(void);
+struct connman_tether_iface_config* __connman_tethering_lookup_eth_iface_config(const char* ifname);
+void __connman_technology_update_config_tethering(enum connman_service_type type, bool is_tethering);
+const char* __connman_tethering_get_tether_name(struct connman_tether_iface_config* iface_config);
 
 int __connman_private_network_request(DBusMessage *msg, const char *owner);
 int __connman_private_network_release(const char *path);
@@ -792,6 +805,8 @@ void __connman_service_notify(struct connman_service *service,
 
 int __connman_service_counter_register(const char *counter);
 void __connman_service_counter_unregister(const char *counter);
+
+void __connman_service_set_vpnname(struct connman_service *service, const char *name);
 
 #include <connman/peer.h>
 
@@ -1002,6 +1017,7 @@ int __connman_firewall_add_rule(struct firewall_context *ctx,
 				const char *chain,
 				const char *rule_fmt, ...);
 int __connman_firewall_remove_rule(struct firewall_context *ctx, int id);
+int __connman_firewall_remove_all_rule(struct firewall_context *ctx);
 int __connman_firewall_enable_rule(struct firewall_context *ctx, int id);
 int __connman_firewall_disable_rule(struct firewall_context *ctx, int id);
 int __connman_firewall_enable(struct firewall_context *ctx);

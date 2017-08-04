@@ -33,6 +33,7 @@
 
 #include <dbus/dbus.h>
 #include <glib.h>
+#include <libvici.h>
 
 /*
  * #error "Please define CONNMAN_API_SUBJECT_TO_CHANGE to acknowledge your
@@ -61,7 +62,6 @@
 #include "pthread.h"
 #include "fqdn_resolver.h"
 #define ARRAY_SIZE(a) (sizeof(a)/sizeof(a[0]))
-
 
 static DBusConnection *connection;
 static GMainLoop *main_loop = NULL;
@@ -364,7 +364,7 @@ static void update_ipsec_action(int* action, const int* old_state, const int* ne
 	return ;
 }
 
-static void list_cb(command_format_options_t *format, char *name, vici_res_t *res)
+static void list_cb(void* user, char *name, vici_res_t *res)
 {
 	char buf[256];
 	int old_server_state[CONN_COUNT] = {IPSEC_INIT_STATE};
@@ -373,6 +373,7 @@ static void list_cb(command_format_options_t *format, char *name, vici_res_t *re
 	int err = 0, index = 0;
 	bool ret;
 	char *remote_ip = NULL;
+	command_format_options_t *format = (command_format_options_t*)user;
 	DBG("event name: %s happens\n", name);
 
 	get_ipsec_server_state(old_server_state);
@@ -500,7 +501,7 @@ out:
 /*
  *  A thread to listen notification coming from strongswan
  */
-static int listen_event()
+static void* listen_event()
 {
 	int ret = 0;
 	command_format_options_t format = COMMAND_FORMAT_NONE;
@@ -538,12 +539,12 @@ static int listen_event()
 	if (vici_register(conn, "ike-updown", list_cb, &format) != 0) {
 		fprintf(stderr, "ipsecvici registering for IKE_SAs failed: %s\n",
 				strerror(errno));
-		return errno;
+		return NULL;
 	}
 	if (vici_register(conn, "child-updown", list_cb, &format) != 0) {
 		fprintf(stderr, "ipsecvici registering for CHILD_SAs failed: %s\n",
 				strerror(errno));
-		return errno;
+		return NULL;
 	}
 
 	DBG("ipsecvici enter main loop run.\r\n");
@@ -552,7 +553,7 @@ static int listen_event()
 	vici_disconnect(conn);
 out:
 	DBG("ipsecvici listening daemon exit.\r\n");
-	return ret;
+	return NULL;
 }
 
 static int ipsecvici_notify(DBusMessage *msg, struct vpn_provider *provider)

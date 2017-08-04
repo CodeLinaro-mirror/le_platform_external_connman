@@ -46,6 +46,7 @@
 #include <gdhcp/gdhcp.h>
 
 #include <gdbus.h>
+#include <netdb.h>
 
 #ifndef DBUS_TYPE_UNIX_FD
 #define DBUS_TYPE_UNIX_FD -1
@@ -833,7 +834,7 @@ bool __connman_tethering_all_eth_iface_is_up()
 	struct connman_tether_config* config = NULL;
 
 	DBG("");
-	config = g_hash_table_lookup(tether_hash,  CONNMAN_SERVICE_TYPE_ETHERNET);
+	config = g_hash_table_lookup(tether_hash,  GINT_TO_POINTER(CONNMAN_SERVICE_TYPE_ETHERNET));
 	g_hash_table_iter_init(&iter, config->tether_iface_hash);
 	while (g_hash_table_iter_next(&iter, &key, &value)) {
 		struct connman_tether_iface_config *iface_config = value;
@@ -852,7 +853,8 @@ bool __connman_tethering_all_eth_iface_is_up()
 	return true;
 }
 
-struct connman_tether_iface_config* connman_tethering_lookup_eth_iface_config(const char* ifname)
+struct connman_tether_iface_config*
+__connman_tethering_lookup_eth_iface_config(const char* ifname)
 {
 	struct connman_tether_config* config = NULL;
 
@@ -862,7 +864,7 @@ struct connman_tether_iface_config* connman_tethering_lookup_eth_iface_config(co
 		return NULL;
 	}
 
-	config = g_hash_table_lookup(tether_hash,  CONNMAN_SERVICE_TYPE_ETHERNET);
+	config = g_hash_table_lookup(tether_hash,  GINT_TO_POINTER(CONNMAN_SERVICE_TYPE_ETHERNET));
 	if (NULL != config) {
 		return connman_tethering_lookup_iface_config(config, ifname);
 	}
@@ -1068,17 +1070,17 @@ static void connman_tethering_config_disable()
 	return;
 }
 
-bool connman_tethering_has_eth_config()
+bool __connman_tethering_has_eth_config()
 {
 	struct connman_tether_config* config = NULL;
-	config = g_hash_table_lookup(tether_hash, CONNMAN_SERVICE_TYPE_ETHERNET);
+	config = g_hash_table_lookup(tether_hash, GINT_TO_POINTER(CONNMAN_SERVICE_TYPE_ETHERNET));
 	if (NULL != config) {
 		return true;
 	}
 	return false;
 }
 
-const char* connman_tethering_get_tether_name(struct connman_tether_iface_config* iface_config)
+const char* __connman_tethering_get_tether_name(struct connman_tether_iface_config* iface_config)
 {
 	if (NULL == iface_config) {
 		connman_error("%s: ERR : iface is NULL", __func__);

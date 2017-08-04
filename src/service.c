@@ -4059,7 +4059,7 @@ static DBusMessage *connect_service(DBusConnection *conn,
 	struct connman_service *service = user_data;
 	int index, err = 0;
 	GList *list;
-	char* service_ident = NULL;
+	const char* service_ident = NULL;
 
 	DBG("service %p", service);
 

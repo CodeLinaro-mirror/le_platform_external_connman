@@ -184,7 +184,7 @@ static gboolean parse_dict(DBusMessageIter *arg, void** userdata)
 		return FALSE;
 	}
 	else if((0 == g_strcmp0(name, "IPv4")) || (0 == g_strcmp0(name, "IPv6")))
-		return obtain_ipaddress(arg, &(pdata->ipaddress));
+		return obtain_ipaddress(arg, (void**)(&(pdata->ipaddress)));
 	else
 		return FALSE;
 }
@@ -229,7 +229,7 @@ char* parse_manager_msg(DBusMessage *msg, char* service_keyname)
 			if (g_strrstr(obj_name + 1 ,service_keyname)!=NULL) {
 				DBG("matches!\n");
 				dbus_message_iter_next(&entry);
-				dbus_foreach_dict_entry(&entry, parse_dict, &pdata);
+				dbus_foreach_dict_entry(&entry, parse_dict, (void**)&pdata);
 				DBG("ipaddress %s from service keyname %s\n",pdata->ipaddress,service_keyname);
 			}
 		}

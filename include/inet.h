@@ -77,6 +77,9 @@ int connman_inet_check_ipaddress(const char *host);
 bool connman_inet_check_hostname(const char *ptr, size_t len);
 bool connman_inet_is_ipv6_supported();
 
+int __connman_inet_add_default_no_gateway_to_table(uint32_t table_id, int ifindex,
+				enum connman_ipconfig_type type);
+
 #ifdef __cplusplus
 }
 #endif

@@ -211,7 +211,7 @@ static void add_network(struct connman_device *device,
 	}
 
 	if (!eth_tethering || connman_interface_isfiltered_for_tethering(ifname)
-			|| NULL == connman_tethering_lookup_eth_iface_config(ifname)) {
+			|| NULL == __connman_tethering_lookup_eth_iface_config(ifname)) {
 		char group[16] = "cable";
 		int vid, dsaport;
 
@@ -417,7 +417,7 @@ static void eth_tech_enable_conf_tethering(struct connman_technology *technology
 	const char* ifname;
 
 	for (list = eth_interface_list; list; list = list->next) {
-		struct tether_iface_config* iface_config = NULL;
+		struct connman_tether_iface_config* iface_config = NULL;
 		int index = GPOINTER_TO_INT(list->data);
 		struct connman_device *device =
 			connman_device_find_by_index(index);
@@ -428,7 +428,7 @@ static void eth_tech_enable_conf_tethering(struct connman_technology *technology
 				connman_info("%s is ignored in tethering", ifname ? ifname : "nil");
 				continue;
 			}
-			if (NULL == (iface_config = connman_tethering_lookup_eth_iface_config(ifname))) {
+			if (NULL == (iface_config = __connman_tethering_lookup_eth_iface_config(ifname))) {
 				connman_warn("%s: WARN : %s(%d) is not found in conf file",
 							__func__, ifname ? ifname : "nil", index);
 				continue;
@@ -446,7 +446,7 @@ static void eth_tech_enable_conf_tethering(struct connman_technology *technology
 						ifname_from_inet ? ifname_from_inet : "nil");
 				continue;
 			}
-			if (NULL == (iface_config = connman_tethering_lookup_eth_iface_config(ifname_from_inet))) {
+			if (NULL == (iface_config = __connman_tethering_lookup_eth_iface_config(ifname_from_inet))) {
 				g_free(ifname_from_inet);
 				connman_warn("%s: WARN : %s(%d) is not found in conf file",
 							__func__, ifname_from_inet ? ifname_from_inet : "(nil)", index);
@@ -456,11 +456,11 @@ static void eth_tech_enable_conf_tethering(struct connman_technology *technology
 						g_free(ifname_from_inet);
 		}
 
-		connman_technology_tethering_eth_notify(technology, true, iface_config);
+		__connman_technology_tethering_eth_notify(technology, true, iface_config);
 
 		connman_inet_ifup(index);
 
-		connman_inet_add_to_bridge(index, connman_tethering_get_tether_name(iface_config));
+		connman_inet_add_to_bridge(index, __connman_tethering_get_tether_name(iface_config));
 
 		eth_tethering = true;
 	}
@@ -510,7 +510,7 @@ static bool all_eth_iface_is_up()
 static void eth_tech_enable_tethering(struct connman_technology *technology,
 						const char *bridge)
 {
-	if (connman_tethering_has_eth_config()) {
+	if (__connman_tethering_has_eth_config()) {
 		connman_info("%s: enable tethering with config", __func__);
 		if (false == all_eth_iface_is_up()) {
 			connman_warn("%s: WARN : not all the configured eth ifaces up", __func__);
@@ -522,7 +522,7 @@ static void eth_tech_enable_tethering(struct connman_technology *technology,
 		eth_tech_enable_default_tethering(technology, bridge);
 	}
 
-	connman_technology_update_config_tethering(CONNMAN_SERVICE_TYPE_ETHERNET, eth_tethering);
+	__connman_technology_update_config_tethering(CONNMAN_SERVICE_TYPE_ETHERNET, eth_tethering);
 }
 
 static void eth_tech_disable_conf_tethering(struct connman_technology *technology)
@@ -531,18 +531,18 @@ static void eth_tech_disable_conf_tethering(struct connman_technology *technolog
 	const char* ifname;
 
 	for (list = eth_interface_list; list; list = list->next) {
-		struct tether_iface_config* iface_config = NULL;
+		struct connman_tether_iface_config* iface_config = NULL;
 		int index = GPOINTER_TO_INT(list->data);
 		struct connman_device *device =
 			connman_device_find_by_index(index);
 		if (device) {
 			ifname = connman_device_get_string(device, "Interface");
-			iface_config = connman_tethering_lookup_eth_iface_config(ifname);
+			iface_config = __connman_tethering_lookup_eth_iface_config(ifname);
 			connman_info("%s: %s(%d)", __func__, ifname ? ifname : "(nil)", index);
 		} else {
 			char* ifname_from_inet = NULL;
 			ifname_from_inet = connman_inet_ifname(index);
-			iface_config = connman_tethering_lookup_eth_iface_config(ifname_from_inet);
+			iface_config = __connman_tethering_lookup_eth_iface_config(ifname_from_inet);
 			connman_info("%s: %s(%d)", __func__, ifname_from_inet ? ifname_from_inet : "(nil)", index);
 						g_free(ifname_from_inet);
 		}
@@ -550,8 +550,8 @@ static void eth_tech_disable_conf_tethering(struct connman_technology *technolog
 		if (NULL != iface_config) {
 			connman_info("%s: %d is to be disable tethering", __func__, index);
 
-			connman_inet_remove_from_bridge(index, connman_tethering_get_tether_name(iface_config));
-			connman_technology_tethering_eth_notify(technology, false, iface_config);
+			connman_inet_remove_from_bridge(index, __connman_tethering_get_tether_name(iface_config));
+			__connman_technology_tethering_eth_notify(technology, false, iface_config);
 		}
 
 		if (device)
@@ -585,7 +585,7 @@ static void eth_tech_disable_default_tethering(struct connman_technology *techno
 static void eth_tech_disable_tethering(struct connman_technology *technology,
 						const char *bridge)
 {
-	if (connman_tethering_has_eth_config()) {
+	if (__connman_tethering_has_eth_config()) {
 		connman_info("%s: disable tethering with config", __func__);
 		eth_tech_disable_conf_tethering(technology);
 	} else {
@@ -593,7 +593,7 @@ static void eth_tech_disable_tethering(struct connman_technology *technology,
 		eth_tech_disable_default_tethering(technology, bridge);
 	}
 
-	connman_technology_update_config_tethering(CONNMAN_SERVICE_TYPE_ETHERNET, eth_tethering);
+	__connman_technology_update_config_tethering(CONNMAN_SERVICE_TYPE_ETHERNET, eth_tethering);
 }
 
 static int eth_tech_set_tethering(struct connman_technology *technology,

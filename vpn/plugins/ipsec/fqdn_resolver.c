@@ -40,6 +40,8 @@ int ai_family;
 GHashTableIter iter;
 gpointer key, value;
 
+static void fqdn_display_states(tracker_value *fqdn);
+
 void resolver_init(tracker_value **fqdn_value) {
    memset((*fqdn_value)->remote_ip, 0, sizeof((*fqdn_value)->remote_ip));
    (*fqdn_value)->NAD0 = FALSE;
@@ -52,11 +54,11 @@ void resolver_init(tracker_value **fqdn_value) {
 
 bool fqdn_resolver_start(struct vpn_provider *provider) {
    struct sockaddr_in *addr;
-   char *host_fqdn = NULL;
+   const char *host_fqdn = NULL;
    bool ret;
    bool res;
    int err = 0;
-   char *error;
+   const char *error;
    host_fqdn = g_strdup(vpn_provider_get_string(provider, "Host"));
 
    DBG("Host obtained = %s\n", host_fqdn);
@@ -102,7 +104,7 @@ bool fqdn_resolver_start(struct vpn_provider *provider) {
       ipaddr_connman = connman_ipaddress_alloc(pres->ai_family);
       addr = (struct sockaddr_in *)pres->ai_addr;
       g_strlcpy(temp->remote_ip, inet_ntoa((struct in_addr)addr->sin_addr), sizeof(temp->remote_ip));
-      g_hash_table_insert(conn_tracker, host_fqdn, temp);
+      g_hash_table_insert(conn_tracker, (gpointer)host_fqdn, temp);
       DBG("FQDN inserted = %s\n", host_fqdn);
       DBG("remote ip obtained from FQDN resolution = %s\n", temp->remote_ip);
       freeaddrinfo(pres);
@@ -127,11 +129,11 @@ out:
 
 bool fqdn_conn_add(struct vpn_provider *provider) {
    bool res;
-   char *host_fqdn = NULL;
+   const char *host_fqdn = NULL;
    host_fqdn = vpn_provider_get_string(provider, "Host");
    DBG("Lookup update_conn_add %s\n", host_fqdn);
    tracker_value *temp = g_hash_table_lookup(conn_tracker, host_fqdn);
-   char *NAD_name = NULL;
+   const char *NAD_name = NULL;
    NAD_name = vpn_provider_get_string(provider, "Name");
    DBG("NAD name:%s", NAD_name);
 
@@ -201,7 +203,7 @@ int get_af_family() {
 }
 
 char* fqdn_get_remote_ip(struct vpn_provider *provider) {
-   char *host_fqdn = NULL;
+   const char *host_fqdn = NULL;
    host_fqdn = vpn_provider_get_string(provider, "Host");
    DBG("Lookup get_remoteip %s\n", host_fqdn);
    int size2 = g_hash_table_size(conn_tracker);
@@ -225,7 +227,7 @@ char* fqdn_get_remote_ip(struct vpn_provider *provider) {
 
 
 bool fqdn_conn_delete(struct vpn_provider *provider) {
-   char *host_fqdn = NULL;
+   const char *host_fqdn = NULL;
    bool ret;
    host_fqdn = vpn_provider_get_string(provider, "Host");
    ret = g_hash_table_contains(conn_tracker, host_fqdn);
@@ -241,7 +243,7 @@ bool fqdn_conn_delete(struct vpn_provider *provider) {
    }
    DBG("Print states at update\n");
    fqdn_display_states(fqdn_value);
-   char *NAD_name = NULL;
+   const char *NAD_name = NULL;
    NAD_name = vpn_provider_get_string(provider, "Name");
    if (g_strrstr(NAD_name, "vpn_NAD0")) {
       if (fqdn_value->NAD0 == TRUE) {
@@ -301,7 +303,7 @@ out:
 
 
 bool fqdn_remote_ip_discard(struct vpn_provider *provider) {
-   char *host_fqdn = NULL;
+   const char *host_fqdn = NULL;
    bool ret;
    host_fqdn = vpn_provider_get_string(provider, "Host");
    ret = g_hash_table_contains(conn_tracker, host_fqdn);
@@ -330,7 +332,7 @@ out:
    return ret;
 }
 
-void fqdn_display_states(tracker_value *fqdn) {
+static void fqdn_display_states(tracker_value *fqdn) {
    DBG("Remote IP: %s\n", fqdn->remote_ip);
    DBG("NAD0: %d\n", fqdn->NAD0);
    DBG("NAD1: %d\n", fqdn->NAD1);

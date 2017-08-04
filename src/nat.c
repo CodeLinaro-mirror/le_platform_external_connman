@@ -74,7 +74,7 @@ static int enable_all_pre_nat(struct connman_nat *nat)
 	bool has_rule_success = false;
 	while (nat->pre_nat_interface[indx]) {
 		DBG("enable interface %s at %d", nat->pre_nat_interface[indx], indx);
-		if (NULL != connman_tethering_lookup_eth_iface_config(nat->pre_nat_interface[indx])) {
+		if (NULL != __connman_tethering_lookup_eth_iface_config(nat->pre_nat_interface[indx])) {
 			connman_warn("%s: WARN : %s is exist in tehter config",
 					__func__, nat->pre_nat_interface[indx]);
 			indx++;

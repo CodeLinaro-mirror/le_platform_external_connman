@@ -232,8 +232,8 @@ void connman_technology_tethering_notify(struct connman_technology *technology,
 		__connman_tethering_set_disabled();
 }
 
-void connman_technology_tethering_eth_notify(struct connman_technology *technology,
-							bool enabled, struct tether_iface_config* iface_config)
+void __connman_technology_tethering_eth_notify(struct connman_technology *technology,
+							bool enabled, struct connman_tether_iface_config* iface_config)
 {
 	connman_info("%s: technology %p enabled %u index %d", __func__, technology, enabled, index);
 
@@ -372,7 +372,7 @@ static struct connman_technology *technology_find(enum connman_service_type type
 	return NULL;
 }
 
-void connman_technology_update_config_tethering(enum connman_service_type type, bool is_tethering)
+void __connman_technology_update_config_tethering(enum connman_service_type type, bool is_tethering)
 {
 	struct connman_technology *technology = NULL;
 
@@ -964,7 +964,7 @@ static DBusMessage *set_property(DBusConnection *conn,
 		}
 
 		// Alternative judgement for specific Ethernet Tethering (two tether interfaces).
-		if (connman_tethering_has_eth_config() && true == tethering) {
+		if (__connman_tethering_has_eth_config() && true == tethering) {
 			if (technology->type == CONNMAN_SERVICE_TYPE_ETHERNET) {
 				connman_info("%s : enable ethernet tethering with conf", __func__);
 				if (is_non_eth_technology_tethered()) {

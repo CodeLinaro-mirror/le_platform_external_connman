@@ -528,9 +528,10 @@ char **connman_setting_get_string_list(const char *key)
 	return NULL;
 }
 
-void* connman_tethering_lookup_eth_iface_config(const char* ifname)
+struct connman_tether_iface_config*
+__connman_tethering_lookup_eth_iface_config(const char* ifname)
 {
-	/* To support connman_tethering_lookup_eth_iface_config in nat*/
+	/* To support __connman_tethering_lookup_eth_iface_config in nat*/
 	return NULL;
 }
 

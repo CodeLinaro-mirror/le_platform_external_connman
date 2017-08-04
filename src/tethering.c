@@ -119,6 +119,12 @@ struct connman_tether_iface_config {
 	GDHCPServer* tethering_dhcp_server;
 };
 
+static bool connman_tethering_iface_is_tethered(struct connman_tether_iface_config* iface_config);
+static void connman_tethering_iface_config_disable(struct connman_tether_config* config);
+static bool connman_tethering_iface_config_has_tether_iface(struct connman_tether_config* config);
+static void connman_tethering_config_disable();
+static bool connman_tethering_config_has_tether_iface();
+
 const char *__connman_tethering_get_bridge(void)
 {
 	int sk, err;
@@ -139,12 +145,6 @@ const char *__connman_tethering_get_bridge(void)
 
 	return BRIDGE_NAME;
 }
-
-static bool connman_tethering_iface_is_tethered(struct connman_tether_iface_config* iface_config);
-static void connman_tethering_iface_config_disable(struct connman_tether_config* config);
-static bool connman_tethering_iface_config_has_tether_iface(struct connman_tether_config* config);
-static void connman_tethering_config_disable();
-static bool connman_tethering_config_has_tether_iface();
 
 static void dhcp_server_debug(const char *str, void *data)
 {

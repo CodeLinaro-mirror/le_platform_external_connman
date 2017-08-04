@@ -55,8 +55,6 @@ DBusMessage *__connman_error_operation_timeout(DBusMessage *msg);
 DBusMessage *__connman_error_invalid_service(DBusMessage *msg);
 DBusMessage *__connman_error_invalid_property(DBusMessage *msg);
 
-struct connman_tether_iface_config;
-
 int __connman_manager_init(void);
 void __connman_manager_cleanup(void);
 
@@ -511,7 +509,7 @@ void __connman_wispr_cleanup(void);
 int __connman_wispr_start(struct connman_service *service,
 					enum connman_ipconfig_type type);
 void __connman_wispr_stop(struct connman_service *service);
-
+#include <connman/tethering.h>
 #include <connman/technology.h>
 
 void __connman_technology_list_struct(DBusMessageIter *array);
@@ -545,9 +543,6 @@ void __connman_technology_remove_interface(enum connman_service_type type,
 				int index, const char *ident);
 void __connman_technology_notify_regdom_by_device(struct connman_device *device,
 						int result, const char *alpha2);
-
-void __connman_technology_tethering_eth_notify(struct connman_technology *technology,
-						bool enabled, struct connman_tether_iface_config* iface_config);
 
 #include <connman/device.h>
 
@@ -628,14 +623,6 @@ void __connman_tethering_cleanup(void);
 const char *__connman_tethering_get_bridge(void);
 void __connman_tethering_set_enabled(void);
 void __connman_tethering_set_disabled(void);
-
-/* For Ethernet Multi-tethering Feature */
-void __connman_tethering_eth_set_enabled(struct connman_tether_iface_config* iface_config);
-void __connman_tethering_eth_set_disabled(struct connman_tether_iface_config* iface_config);
-bool __connman_tethering_has_eth_config(void);
-struct connman_tether_iface_config* __connman_tethering_lookup_eth_iface_config(const char* ifname);
-void __connman_technology_update_config_tethering(enum connman_service_type type, bool is_tethering);
-const char* __connman_tethering_get_tether_name(struct connman_tether_iface_config* iface_config);
 
 int __connman_private_network_request(DBusMessage *msg, const char *owner);
 int __connman_private_network_release(const char *path);

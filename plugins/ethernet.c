@@ -48,6 +48,7 @@
 #include <connman/rtnl.h>
 #include <connman/log.h>
 #include <connman/setting.h>
+#include <connman/tethering.h>
 
 static bool eth_tethering = false;
 

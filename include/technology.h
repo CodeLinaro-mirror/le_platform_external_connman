@@ -23,6 +23,7 @@
 #define __CONNMAN_TECHNOLOGY_H
 
 #include <connman/service.h>
+#include <connman/tethering.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -66,6 +67,9 @@ struct connman_technology_driver {
 
 int connman_technology_driver_register(struct connman_technology_driver *driver);
 void connman_technology_driver_unregister(struct connman_technology_driver *driver);
+
+void __connman_technology_tethering_eth_notify(struct connman_technology *technology,
+						bool enabled, struct connman_tether_iface_config* iface_config);
 
 #ifdef __cplusplus
 }

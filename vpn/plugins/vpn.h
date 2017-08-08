@@ -60,6 +60,7 @@ void vpn_died(struct connman_task *task, int exit_code, void *user_data);
 int vpn_set_ifname(struct vpn_provider *provider, const char *ifname);
 void vpn_notify_from_plugins(struct vpn_provider *provider, const int* state);
 int vpn_state_update_after_disconnect(struct vpn_provider *provider);
+void vpn_update_after_connected(struct vpn_provider *provider);
 
 #ifdef __cplusplus
 }

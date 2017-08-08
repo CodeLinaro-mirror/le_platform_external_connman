@@ -454,9 +454,8 @@ static void list_cb(void* user, char *name, vici_res_t *res)
 				 * it after 2 minutes (CONNECT_TIMEOUT in service.c)
 				 */
 				conns[index].conn_state = IPSEC_E_CONN_CONNECTED;
-				vpn_provider_set_state(conns[index].provider, VPN_PROVIDER_STATE_READY);
+				vpn_update_after_connected(conns[index].provider);
 				fqdn_conn_add(conns[index].provider);
-				/* vpn_notify_from_plugins(conns[index].provider, &state); */
 			}
 			pthread_mutex_unlock(&ipsecvici_conn_mutex);
 		} /* IPSEC_E_ACTION_CONNECT == action[index] */

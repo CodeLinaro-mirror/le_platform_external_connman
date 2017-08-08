@@ -237,6 +237,29 @@ static void vpn_newlink(unsigned flags, unsigned change, void *user_data)
 	}
 	data->flags = flags;
 }
+
+void vpn_update_after_connected(struct vpn_provider *provider)
+{
+	DBG("");
+	struct vpn_data *data = NULL;
+
+	if (NULL == provider) {
+		connman_error("%s: ERR : provider NULL pointer", __func__);
+		return;
+	}
+
+	data = vpn_provider_get_data(provider);
+	if (NULL == data) {
+		connman_error("%s: ERR : data NULL pointer", __func__);
+		return;
+	}
+
+	DBG("vpn_state before %d", data->state);
+	data->state = VPN_STATE_READY;
+	vpn_provider_set_state(provider, VPN_PROVIDER_STATE_READY);
+	data->flags = IFF_UP;
+}
+
 /*
  * called by plugin to notify state
  */

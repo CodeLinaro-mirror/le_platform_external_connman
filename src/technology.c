@@ -235,7 +235,8 @@ void connman_technology_tethering_notify(struct connman_technology *technology,
 void __connman_technology_tethering_eth_notify(struct connman_technology *technology,
 							bool enabled, struct connman_tether_iface_config* iface_config)
 {
-	connman_info("%s: technology %p enabled %u index %d", __func__, technology, enabled, index);
+	connman_info("%s: technology %p enabled %u iface_config %p",
+			__func__, technology, enabled, iface_config);
 
 	if (technology->tethering == enabled && technology->all_conf_tethering == enabled) {
 		connman_warn("%s: WARN : can't do tether job : enabled=%d tethering=%d conf_tethering=%d",

@@ -423,10 +423,12 @@ static void eth_tech_enable_conf_tethering(struct connman_technology *technology
 		struct connman_device *device =
 			connman_device_find_by_index(index);
 
+		DBG("index %d", index);
+
 		if (device) {
 			ifname = connman_device_get_string(device, "Interface");
 			if (connman_interface_isfiltered_for_tethering(ifname)) {
-				connman_info("%s is ignored in tethering", ifname ? ifname : "nil");
+				connman_info("%s: %s is ignored in tethering", __func__, ifname ? ifname : "nil");
 				continue;
 			}
 			if (NULL == (iface_config = __connman_tethering_lookup_eth_iface_config(ifname))) {
@@ -439,12 +441,13 @@ static void eth_tech_enable_conf_tethering(struct connman_technology *technology
 			if (ethernet)
 				remove_network(device, ethernet);
 		} else {
+			connman_warn("%s: WARN : device(%d) is NULL", __func__, index);
 			char* ifname_from_inet = NULL;
 			ifname_from_inet = connman_inet_ifname(index);
 			if (connman_interface_isfiltered_for_tethering(ifname_from_inet)) {
 				g_free(ifname_from_inet);
-				connman_info("%s is ignored in tethering",
-						ifname_from_inet ? ifname_from_inet : "nil");
+				connman_info("%s: %s is ignored in tethering",
+						__func__, ifname_from_inet ? ifname_from_inet : "nil");
 				continue;
 			}
 			if (NULL == (iface_config = __connman_tethering_lookup_eth_iface_config(ifname_from_inet))) {
@@ -463,6 +466,7 @@ static void eth_tech_enable_conf_tethering(struct connman_technology *technology
 
 		connman_inet_add_to_bridge(index, __connman_tethering_get_tether_name(iface_config));
 
+		DBG("if_up and addbr for %d", index);
 		eth_tethering = true;
 	}
 
@@ -482,7 +486,7 @@ static bool all_eth_iface_is_up()
 		if (device) {
 			ifname = connman_device_get_string(device, "Interface");
 			if (connman_interface_isfiltered_for_tethering(ifname)) {
-				connman_info("%s is ignored in tethering", ifname ? ifname : "nil");
+				connman_info("%s: %s is ignored in tethering", __func__, ifname ? ifname : "nil");
 				continue;
 			}
 			connman_info("%s: search %s(%d)", __func__, ifname, index);
@@ -492,8 +496,8 @@ static bool all_eth_iface_is_up()
 			ifname_from_inet = connman_inet_ifname(index);
 			if (connman_interface_isfiltered_for_tethering(ifname_from_inet)) {
 				g_free(ifname_from_inet);
-				connman_info("%s is ignored in tethering",
-						ifname_from_inet ? ifname_from_inet : "nil");
+				connman_info("%s: %s is ignored in tethering",
+						__func__, ifname_from_inet ? ifname_from_inet : "nil");
 				continue;
 			}
 			connman_info("%s: search %s(%d)", __func__, ifname_from_inet, index);

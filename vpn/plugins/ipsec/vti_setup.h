@@ -56,4 +56,4 @@ struct ipsecvici_private_data {
 };
 
 bool vti_setup(struct ipsecvici_private_data *);
-bool vti_cleanup(struct ipsecvici_private_data *);
+void vti_cleanup(struct ipsecvici_private_data *);

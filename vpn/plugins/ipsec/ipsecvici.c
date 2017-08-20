@@ -314,21 +314,38 @@ static bool do_clean_jobs(int index)
 		connman_error("invalid index = %d\n", index);
 		return ERR_INVALID;
 	}
-	ret = vti_cleanup(&conns[index].private_data);
+	vti_cleanup(&conns[index].private_data);
+	if(conns[index].private_data.table){
+	g_free(conns[index].private_data.table);
+	conns[index].private_data.table = NULL;
+	}
+	if(conns[index].private_data.local_host){
 	g_free(conns[index].private_data.local_host);
-	g_free(conns[index].private_data.remote_host);
-	g_free(conns[index].private_data.local_vips);
-	g_free(conns[index].private_data.mark_in);
-	g_free(conns[index].conn_name);
-	g_free(conns[index].child_name);
 	conns[index].private_data.local_host = NULL;
+	}
+	if(conns[index].private_data.remote_host){
+	g_free(conns[index].private_data.remote_host);
 	conns[index].private_data.remote_host = NULL;
+	}
+	if(conns[index].private_data.local_vips){
+	g_free(conns[index].private_data.local_vips);
 	conns[index].private_data.local_vips = NULL;
+	}
+	if(conns[index].private_data.mark_in){
+	g_free(conns[index].private_data.mark_in);
 	conns[index].private_data.mark_in = NULL;
+	}
+	if(conns[index].conn_name){
+	g_free(conns[index].conn_name);
 	conns[index].conn_name = NULL;
+	}
+	if(conns[index].conn_name){
+	g_free(conns[index].child_name);
 	conns[index].child_name = NULL;
+	}
 	fqdn_conn_delete(conns[index].provider);
 	fqdn_remote_ip_discard(conns[index].provider);
+	ret = TRUE;
 	return ret;
 }
 
@@ -401,6 +418,7 @@ static void list_cb(void* user, char *name, vici_res_t *res)
 				DBG( "do vti jobs\n");
 				ret = vti_setup(&conns[index].private_data); //vti setup here
 				if(ret==FALSE){
+					do_clean_jobs(index);
 					conns[index].ipsec_state = IPSEC_INIT_STATE;
 					conns[index].conn_state = IPSEC_E_CONN_DISCONNECTED;
                                         vpn_provider_set_state(conns[index].provider,
@@ -419,6 +437,7 @@ static void list_cb(void* user, char *name, vici_res_t *res)
 						conns[index].private_data.vpn_name);
 				remote_ip = fqdn_get_remote_ip(conns[index].provider);
 				if (remote_ip == NULL) {
+					do_clean_jobs(index);
                                         conns[index].ipsec_state = IPSEC_INIT_STATE;
 				        conns[index].conn_state = IPSEC_E_CONN_DISCONNECTED;
 					vpn_provider_set_state(conns[index].provider,
@@ -439,6 +458,7 @@ static void list_cb(void* user, char *name, vici_res_t *res)
 					default:
 						DBG("not supported network family %d",
 								ai_family);
+						do_clean_jobs(index);
 						conns[index].ipsec_state = IPSEC_INIT_STATE;
 						conns[index].conn_state = IPSEC_E_CONN_DISCONNECTED;
 						vpn_provider_set_state(conns[index].provider,
@@ -564,7 +584,7 @@ static int ipsecvici_notify(DBusMessage *msg, struct vpn_provider *provider)
 	return VPN_STATE_CONNECT;
 }
 
-void sys_dreg(int index)
+void sys_dreg()
 {
 	char *cmd;
 	cmd = g_strdup("dreg");
@@ -574,7 +594,7 @@ void sys_dreg(int index)
 		DBG("DREG failed\n");
 	}
 	else if (WEXITSTATUS(result) == 127)
-		printf("That shell command is not found");
+		DBG("That shell command is not found\n");
 	else
 		DBG("DREG successful\n");
 	return;
@@ -687,7 +707,7 @@ static int ipsecvici_connect(struct vpn_provider *provider,
 	 * get mark in from event message not from config file
 	 * still keep the mark_in-config-file-reading function but no more buffer copy
 	 */
-	sys_dreg(idx);
+	sys_dreg();
 	ret = load_conns(conn, conf_name, ipaddr,remote_ip, &tmp_conn_name, &tmp_child_name,
 			&tmp_mark_in);
 	if (!!ret) {
@@ -748,13 +768,8 @@ static int ipsecvici_connect(struct vpn_provider *provider,
 		connman_error("ipsecvici initiate failed : old_state=%d, ret=%d\n",
 				state, ret);
 		res = terminate(conn, conns[idx].conn_name);
-		ret_cleanup = vti_cleanup(&conns[idx].private_data); 
+		do_clean_jobs(idx);
 		connman_error("ipsecvici terminate res = %d\n", res);
-		connman_error("vti clean up ret  = %d\n", ret_cleanup);
-		g_free(conns[idx].conn_name);
-		g_free(conns[idx].child_name);
-		conns[idx].conn_name = NULL;
-		conns[idx].child_name = NULL;
 		vpn_provider_set_state(conns[idx].provider,VPN_PROVIDER_STATE_FAILURE);
 		pthread_mutex_lock(&ipsecvici_conn_mutex);
 		conns[idx].ipsec_state = IPSEC_INIT_STATE;
@@ -817,37 +832,54 @@ static void ipsecvici_disconnect(struct vpn_provider *provider)
 		goto reset_state;
 	}
 
+
+	DBG("Before VTI cleanup\n");
+        vti_cleanup(&conns[idx].private_data);
+        DBG("After VTI cleanup\n");
+
 	// terminate connection based on its conn name
 	// same to swanctl --terminate --ike conn_name
-	DBG("before vti_cleanup\n");
-	ret = vti_cleanup(&conns[idx].private_data);
-	if(ret == FALSE){
-                goto reset_state;
-        }
-	DBG("after vti_cleanup\n");
 	res = terminate(conn, conns[idx].conn_name);
 	DBG("disconnect terminate prov name is %s, idx is %d, conn_name is %s\r\n",
 					prov_name, idx, conns[idx].conn_name);
-	g_free(conns[idx].private_data.local_host);
-	g_free(conns[idx].private_data.remote_host);
-	g_free(conns[idx].private_data.local_vips);
-	g_free(conns[idx].private_data.mark_in);
-	g_free(conns[idx].conn_name);
-	g_free(conns[idx].child_name);
-	conns[idx].private_data.local_host = NULL;
-	conns[idx].private_data.remote_host = NULL;
-	conns[idx].private_data.local_vips = NULL;
-	conns[idx].private_data.mark_in = NULL;
-	conns[idx].conn_name = NULL;
-	conns[idx].child_name = NULL;
 	if (res != 0) {
 		fprintf(stderr, "ipsecvici terminate failed\n");
 		connman_error("%s: ERR : terminate failed %s : but restore status anyway",
 				__func__, strerror(res));
 		/* not return, keep clean status */
 	}
-	vici_disconnect(conn);
 
+	if(conns[idx].private_data.table){
+        g_free(conns[idx].private_data.table);
+        conns[idx].private_data.table = NULL;
+        }
+        if(conns[idx].private_data.local_host){
+        g_free(conns[idx].private_data.local_host);
+        conns[idx].private_data.local_host = NULL;
+        }
+        if(conns[idx].private_data.remote_host){
+        g_free(conns[idx].private_data.remote_host);
+        conns[idx].private_data.remote_host = NULL;
+        }
+        if(conns[idx].private_data.local_vips){
+        g_free(conns[idx].private_data.local_vips);
+        conns[idx].private_data.local_vips = NULL;
+        }
+        if(conns[idx].private_data.mark_in){
+        g_free(conns[idx].private_data.mark_in);
+        conns[idx].private_data.mark_in = NULL;
+        }
+        if(conns[idx].conn_name){
+        g_free(conns[idx].conn_name);
+        conns[idx].conn_name = NULL;
+        }
+        if(conns[idx].conn_name){
+        g_free(conns[idx].child_name);
+        conns[idx].child_name = NULL;
+        }
+
+
+	vici_disconnect(conn);
 reset_state:
 	pthread_mutex_lock(&ipsecvici_conn_mutex);
 	conns[idx].ipsec_state = IPSEC_INIT_STATE;

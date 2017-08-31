@@ -557,10 +557,11 @@ static void eth_tech_disable_conf_tethering(struct connman_technology *technolog
 
 			connman_inet_remove_from_bridge(index, __connman_tethering_get_tether_name(iface_config));
 			__connman_technology_tethering_eth_notify(technology, false, iface_config);
+
+			if (device)
+				connman_device_reconnect_service(device);
 		}
 
-		if (device)
-			connman_device_reconnect_service(device);
 
 		eth_tethering = false;
 	}

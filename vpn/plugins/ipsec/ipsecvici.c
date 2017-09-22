@@ -301,8 +301,19 @@ static int ipsecvici_conn_cb(void *user, vici_res_t *res, char *name)
 		return ERR_INVALID;
 	}
 
-	if  (0 == g_strcmp0(user, "ike-updown"))
+	if  (0 == g_strcmp0(user, "ike-updown")){
+		char *temp = g_strdup(vici_find_str(res,"","up"));
+		DBG("Temp up value %s",temp);
+		if(0==g_strcmp0(temp,"yes"))
+		{
 		vici_parse_cb(res, NULL, ipsecvici_ike_kv_cb, NULL, &index);
+		}
+		else
+		{
+		conns[index].ipsec_state &= ~IPSEC_IKE_READY_STATE;
+		}
+		g_free(temp);
+	}
 	if  (0 == g_strcmp0(user, "child-updown"))
 		vici_parse_cb(res, ipsecvici_child_section_cb, ipsecvici_child_kv_cb, ipsecvici_local_ip_list_cb, &index);
 	return 0;

@@ -322,6 +322,9 @@ bool fqdn_remote_ip_discard(struct vpn_provider *provider) {
    fqdn_display_states(fqdn_value);
    if (fqdn_value->NAD0 == FALSE && fqdn_value->NAD1 == FALSE && fqdn_value->NAD2 == FALSE && fqdn_value->ethernet == FALSE && fqdn_value->wifi == FALSE) {
       DBG("All the connections are disconnected so discarding IP\n");
+   if(fqdn_value){
+      g_free(fqdn_value);
+      }
       g_hash_table_remove(conn_tracker, host_fqdn);
       ret = TRUE;
    } else {

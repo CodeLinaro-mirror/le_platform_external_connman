@@ -350,7 +350,7 @@ static bool do_clean_jobs(int index)
 	g_free(conns[index].conn_name);
 	conns[index].conn_name = NULL;
 	}
-	if(conns[index].conn_name){
+	if(conns[index].child_name){
 	g_free(conns[index].child_name);
 	conns[index].child_name = NULL;
 	}
@@ -790,7 +790,8 @@ static int ipsecvici_connect(struct vpn_provider *provider,
 	}
 	vici_disconnect(conn);
 rcleanip:
-	free(ipaddr);
+      if(ipaddr)
+	g_free(ipaddr);
 rcleannone:
 
 	return ret;
@@ -884,7 +885,7 @@ static void ipsecvici_disconnect(struct vpn_provider *provider)
         g_free(conns[idx].conn_name);
         conns[idx].conn_name = NULL;
         }
-        if(conns[idx].conn_name){
+        if(conns[idx].child_name){
         g_free(conns[idx].child_name);
         conns[idx].child_name = NULL;
         }

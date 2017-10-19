@@ -329,30 +329,37 @@ static bool do_clean_jobs(int index)
 	if(conns[index].private_data.table){
 	g_free(conns[index].private_data.table);
 	conns[index].private_data.table = NULL;
+	DBG("do_clean : Table freed");
 	}
 	if(conns[index].private_data.local_host){
 	g_free(conns[index].private_data.local_host);
 	conns[index].private_data.local_host = NULL;
+	DBG("do_clean : local host free");
 	}
 	if(conns[index].private_data.remote_host){
 	g_free(conns[index].private_data.remote_host);
 	conns[index].private_data.remote_host = NULL;
+	DBG("do_clean : remote host free");
 	}
 	if(conns[index].private_data.local_vips){
 	g_free(conns[index].private_data.local_vips);
 	conns[index].private_data.local_vips = NULL;
+	DBG("do_clean : local vips free");
 	}
 	if(conns[index].private_data.mark_in){
 	g_free(conns[index].private_data.mark_in);
 	conns[index].private_data.mark_in = NULL;
+	DBG("do_clean : mark in free");
 	}
 	if(conns[index].conn_name){
 	g_free(conns[index].conn_name);
 	conns[index].conn_name = NULL;
+	DBG("do_clean : conn name free");
 	}
 	if(conns[index].child_name){
 	g_free(conns[index].child_name);
 	conns[index].child_name = NULL;
+	DBG("do_clean : child name free");
 	}
 	fqdn_conn_delete(conns[index].provider);
 	fqdn_remote_ip_discard(conns[index].provider);
@@ -507,11 +514,10 @@ static void list_cb(void* user, char *name, vici_res_t *res)
 				DBG(" prov name is %s, index is %d, conn_name is %s\r\n",
 								prov_name ? prov_name : "(nil)", index, conns[index].conn_name);
 
-				do_clean_jobs(index);
-
+				vpn_provider_set_state(conns[index].provider, VPN_PROVIDER_STATE_DISCONNECT);
 				conns[index].ipsec_state = IPSEC_INIT_STATE;
 				conns[index].conn_state = IPSEC_E_CONN_DISCONNECTED;
-				vpn_provider_set_state(conns[index].provider, VPN_PROVIDER_STATE_DISCONNECT);
+				do_clean_jobs(index);
 				vpn_provider_set_state(conns[index].provider, VPN_PROVIDER_STATE_IDLE);
 
 				vpn_provider_set_string(conns[index].provider, "ipsecvici.Password", NULL);
@@ -790,8 +796,10 @@ static int ipsecvici_connect(struct vpn_provider *provider,
 	}
 	vici_disconnect(conn);
 rcleanip:
-      if(ipaddr)
+      if(ipaddr){
+	DBG("ipsecvici_connect : ipaddr free");
 	g_free(ipaddr);
+	}
 rcleannone:
 
 	return ret;
@@ -864,30 +872,37 @@ static void ipsecvici_disconnect(struct vpn_provider *provider)
 	if(conns[idx].private_data.table){
         g_free(conns[idx].private_data.table);
         conns[idx].private_data.table = NULL;
+	DBG("ipsecvici disconnect : table free");
         }
         if(conns[idx].private_data.local_host){
         g_free(conns[idx].private_data.local_host);
         conns[idx].private_data.local_host = NULL;
+	DBG("ipsecvici disconnect : local host free");
         }
         if(conns[idx].private_data.remote_host){
         g_free(conns[idx].private_data.remote_host);
         conns[idx].private_data.remote_host = NULL;
+	DBG("ipsecvici disconnect : remote host free");
         }
         if(conns[idx].private_data.local_vips){
         g_free(conns[idx].private_data.local_vips);
         conns[idx].private_data.local_vips = NULL;
+	DBG("ipsecvici disconnect : local vips free");
         }
         if(conns[idx].private_data.mark_in){
         g_free(conns[idx].private_data.mark_in);
         conns[idx].private_data.mark_in = NULL;
+	DBG("ipsecvici disconnect :  mark in free");
         }
         if(conns[idx].conn_name){
         g_free(conns[idx].conn_name);
         conns[idx].conn_name = NULL;
+	DBG("ipsecvici disconnect : conn name free");
         }
         if(conns[idx].child_name){
         g_free(conns[idx].child_name);
         conns[idx].child_name = NULL;
+	DBG("ipsecvici disconnect : child name free");
         }
 
 

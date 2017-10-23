@@ -2077,6 +2077,8 @@ static int network_connect(struct connman_network *network)
 	} else {
 		wifi->network = connman_network_ref(network);
 		wifi->retries = 0;
+		/* make sure the network is always available when trying to connect */
+		connman_network_set_available(wifi->network, true);
 
 		return g_supplicant_interface_connect(interface, ssid,
 						connect_callback, network);
@@ -2347,7 +2349,17 @@ static void interface_state(GSupplicantInterface *interface)
 
 	case G_SUPPLICANT_STATE_AUTHENTICATING:
 	case G_SUPPLICANT_STATE_ASSOCIATING:
-		stop_autoscan(device);
+		DBG("TEST : ASSOCIATING");
+		/*
+		 * sometimes, "associating" event comes before "Get BSSs" response,
+		 * need to check scanning state before remove unavailable network
+		 */
+		if (g_supplicant_interface_get_waiting_bss(interface)) {
+			DBG(" Waiting for response of [Get BSSs] ");
+		} else {
+			DBG(" Already got response of [Get BSSs]");
+			stop_autoscan(device);
+		}
 
 		if (!wifi->connected)
 			connman_network_set_associating(network, true);
@@ -2355,7 +2367,7 @@ static void interface_state(GSupplicantInterface *interface)
 		break;
 
 	case G_SUPPLICANT_STATE_COMPLETED:
-		/* though it should be already stopped: */
+		/* In most case, though it should be already stopped: */
 		stop_autoscan(device);
 
 		if (!handle_wps_completion(interface, network, device, wifi))

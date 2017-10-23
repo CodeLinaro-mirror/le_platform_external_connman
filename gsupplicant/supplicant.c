@@ -167,6 +167,7 @@ struct _GSupplicantInterface {
 	dbus_bool_t ready;
 	GSupplicantState state;
 	dbus_bool_t scanning;
+	bool waiting_bss;
 	GSupplicantInterfaceCallback scan_callback;
 	void *scan_data;
 	int apscan;
@@ -881,6 +882,14 @@ const char *g_supplicant_interface_get_ifname(GSupplicantInterface *interface)
 		return NULL;
 
 	return interface->ifname;
+}
+
+bool g_supplicant_interface_get_waiting_bss(GSupplicantInterface *interface)
+{
+	if (!interface)
+		return false;
+
+	return interface->waiting_bss;
 }
 
 const char *g_supplicant_interface_get_driver(GSupplicantInterface *interface)
@@ -2127,6 +2136,7 @@ static void scan_bss_data(const char *key, DBusMessageIter *iter,
 {
 	GSupplicantInterface *interface = user_data;
 
+	interface->waiting_bss = false;
 	if (iter)
 		supplicant_dbus_array_foreach(iter, scan_network_update,
 						interface);
@@ -2382,6 +2392,7 @@ static void signal_scan_done(const char *path, DBusMessageIter *iter)
 		return;
 	}
 
+	interface->waiting_bss = true;
 	supplicant_dbus_property_get(path, SUPPLICANT_INTERFACE ".Interface",
 				"BSSs", scan_bss_data, interface, interface);
 }

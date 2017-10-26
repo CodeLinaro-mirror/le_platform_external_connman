@@ -4847,12 +4847,6 @@ static gint service_compare(gconstpointer a, gconstpointer b)
 		return 1;
 
 	if (service_a->type != service_b->type) {
-
-        if (service_a->type == CONNMAN_SERVICE_TYPE_TUN_CONVERGENCE)
-			return -1;
-		if (service_b->type == CONNMAN_SERVICE_TYPE_TUN_CONVERGENCE)
-			return 1;
-
 		if (service_a->type == CONNMAN_SERVICE_TYPE_ETHERNET)
 			return -1;
 		if (service_b->type == CONNMAN_SERVICE_TYPE_ETHERNET)
@@ -4861,6 +4855,11 @@ static gint service_compare(gconstpointer a, gconstpointer b)
 		if (service_a->type == CONNMAN_SERVICE_TYPE_WIFI)
 			return -1;
 		if (service_b->type == CONNMAN_SERVICE_TYPE_WIFI)
+			return 1;
+
+		if (service_a->type == CONNMAN_SERVICE_TYPE_TUN_CONVERGENCE)
+			return -1;
+		if (service_b->type == CONNMAN_SERVICE_TYPE_TUN_CONVERGENCE)
 			return 1;
 
 		if (service_a->type == CONNMAN_SERVICE_TYPE_CELLULAR)
@@ -6916,9 +6915,9 @@ struct connman_service * __connman_service_create_from_network(struct connman_ne
 	case CONNMAN_SERVICE_TYPE_WIFI:
 	case CONNMAN_SERVICE_TYPE_P2P:
 	case CONNMAN_SERVICE_TYPE_CELLULAR:
+	case CONNMAN_SERVICE_TYPE_TUN_CONVERGENCE:
 		break;
 	case CONNMAN_SERVICE_TYPE_ETHERNET:
-	case CONNMAN_SERVICE_TYPE_TUN_CONVERGENCE:
 		service->favorite = true;
 		break;
 	}

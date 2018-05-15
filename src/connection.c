@@ -371,6 +371,7 @@ static struct gateway_data *add_gateway(struct connman_service *service,
 		return NULL;
 
 	data->index = index;
+	DBG("index is %d", index);
 
 	config = g_try_new0(struct gateway_config, 1);
 	if (!config) {
@@ -1189,7 +1190,10 @@ bool __connman_connection_update_gateway(void)
 
 	__connman_service_update_ordering();
 
-	DBG("default %p", default_gateway);
+	DBG("default %p ", default_gateway);
+
+	if (default_gateway)
+		DBG("service %p", default_gateway->service);
 
 	/*
 	 * There can be multiple active gateways so we need to

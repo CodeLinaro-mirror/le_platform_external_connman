@@ -1421,8 +1421,10 @@ struct connman_service *__connman_service_get_default(void)
 
 	service = service_list->data;
 
-	if (!is_connected(service))
+	if (!is_connected(service)) {
+		DBG("WARN : service %p is not connected", service);
 		return NULL;
+	}
 
 	return service;
 }
@@ -5362,13 +5364,14 @@ static int service_update_preferred_order(struct connman_service *default_servic
 	unsigned int *tech_array;
 	int i;
 
+	DBG("default_service %p new_service %p", default_service, new_service);
 	if (!default_service || default_service == new_service ||
 			default_service->state != new_state)
 		return 0;
 
+	DBG("check prefer order");
 	tech_array = connman_setting_get_uint_list("PreferredTechnologies");
 	if (tech_array) {
-
 		for (i = 0; tech_array[i] != 0; i += 1) {
 			if (default_service->type == tech_array[i]
 				&& (!is_cellular_need_preferred(default_service, new_service)))
@@ -5501,6 +5504,7 @@ static int service_indicate_state(struct connman_service *service)
 		break;
 
 	case CONNMAN_SERVICE_STATE_READY:
+		DBG("CONNMAN_SERVICE_STATE_READY");
 		set_error(service, CONNMAN_SERVICE_ERROR_UNKNOWN);
 
 		if (service->new_service &&
@@ -5520,11 +5524,16 @@ static int service_indicate_state(struct connman_service *service)
 
 		default_changed();
 
+		if (0 == connman_setting_get_bool("EnableOnlineCheck")) {
+			DBG("When OnlineCheck is disabled, set favorite as true before update_preferred_order");
+			__connman_service_set_favorite_delayed(service, true, true);
+		}
 		def_service = __connman_service_get_default();
 
 		service_update_preferred_order(def_service, service, new_state);
 
 		__connman_service_set_favorite(service, true);
+
 
 		reply_pending(service, 0);
 
@@ -6735,8 +6744,10 @@ unsigned int __connman_service_get_order(struct connman_service *service)
 
 	service->order = 0;
 
-	if (!service->favorite)
+	if (!service->favorite) {
+		DBG("WARN: service %p name %s favorite is 0 !", service, service->name ? service->name : "NULL");
 		return 0;
+	}
 
 	if (service == service_list->data)
 		order = 1;
@@ -6891,11 +6902,13 @@ struct connman_service * __connman_service_create_from_network(struct connman_ne
 	name = g_strdup_printf("%s_%s_%s",
 			__connman_network_get_type(network), ident, group);
 	service = service_get(name);
+	DBG("service %p", service);
 	g_free(name);
 
 	if (!service)
 		return NULL;
 
+	DBG("service %p", service);
 	if (__connman_network_get_weakness(network))
 		return service;
 
@@ -7002,6 +7015,7 @@ void __connman_service_update_from_network(struct connman_network *network)
 	const char *name;
 	bool stats_enable;
 
+	DBG("");
 	service = connman_service_lookup_from_network(network);
 	if (!service)
 		return;
@@ -7010,6 +7024,7 @@ void __connman_service_update_from_network(struct connman_network *network)
 		return;
 
 	name = connman_network_get_string(service->network, "Name");
+	DBG(" service %p network %p name %s", service, network, name ? name : "NULL" );
 	if (g_strcmp0(service->name, name) != 0) {
 		g_free(service->name);
 		service->name = g_strdup(name);
@@ -7051,6 +7066,7 @@ roaming:
 
 sorting:
 	if (need_sort) {
+		DBG(" sorting ");
 		service_list_sort();
 	}
 }
